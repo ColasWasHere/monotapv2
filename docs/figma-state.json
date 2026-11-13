@@ -1,0 +1,130 @@
+{
+  "fileKey": "iaqcvsAGCEpLadQ1vPpMIN",
+  "sessionId": "e9e133c5-2ba0-4e04-9a5d-78489e89d9c4",
+  "url": "https://www.figma.com/design/iaqcvsAGCEpLadQ1vPpMIN",
+  "status": "editable_artboards_import_accepted_verification_blocked",
+  "recordedDate": "2026-11-13",
+  "limitation": {
+    "reason": "Figma Starter MCP tool-call quota exhausted",
+    "toolMessage": "You've reached the Figma MCP tool call limit on the Starter plan. Upgrade your plan for more tool calls…",
+    "editableScreensPersisted": null,
+    "buttonComponentPersisted": false,
+    "rolledBackButtonId": "10:56"
+  },
+  "acceptedArtboardImport": {
+    "date": "2026-11-13",
+    "sessionId": "b5e9c68d-3298-4038-bfff-86223402701c",
+    "method": "Figma html_to_figma using self-contained scene-data HTML and .artboard selector",
+    "sourceSceneData": "design/artboard-scenes.json",
+    "referenceCompositionDate": "2026-11-07",
+    "representsCurrentReleaseScreens": false,
+    "responseSuccess": true,
+    "url": "https://www.figma.com/design/iaqcvsAGCEpLadQ1vPpMIN?node-id=13-2",
+    "nodeIds": ["13:2", "14:2", "15:2", "16:2", "17:2", "18:2", "19:2", "20:2"],
+    "artboardCount": 8,
+    "intendedLayerTypes": ["frames", "text", "shapes", "svg_icon_vectors"],
+    "notIncluded": ["component_sets", "auto_layout", "interactions", "variable_bindings"],
+    "localPreparationVerification": {
+      "fontFamily": "Manrope",
+      "embeddedFontLoaded": true,
+      "dashboardComparedWithOriginalPng": true
+    },
+    "postImportVerification": {
+      "completed": false,
+      "persistentStructureVerified": false,
+      "nativeTextAndVectorTypesVerified": false,
+      "fontsVerified": false,
+      "screenshotsVerified": false,
+      "blocker": "Figma Starter MCP tool-call quota reached during layer inspection",
+      "uiFallback": "Computer Use ended because it could not verify whether the current Brave browser URL was allowed; no UI input performed"
+    }
+  },
+  "savedPage": {
+    "id": "0:1",
+    "name": "Monotap • Website & app",
+    "canvasChildren": [
+      {
+        "id": "6:2",
+        "name": "Generated Image",
+        "type": "concept_image",
+        "x": 0,
+        "y": 0,
+        "width": 1536,
+        "height": 1024,
+        "localCopy": "design/monotap-concept.png"
+      }
+    ]
+  },
+  "savedFoundations": {
+    "collections": [
+      { "id": "VariableCollectionId:5:5", "name": "Monotap / Primitives", "modeId": "5:2" },
+      { "id": "VariableCollectionId:5:6", "name": "Monotap / Semantic", "modeId": "5:3" }
+    ],
+    "variables": [
+      { "id": "VariableID:5:7", "name": "Ivory", "value": "#F5F5F0" },
+      { "id": "VariableID:5:8", "name": "Ink", "value": "#202722" },
+      { "id": "VariableID:5:9", "name": "Leaf", "value": "#427B54" },
+      { "id": "VariableID:5:10", "name": "Lime", "value": "#EAF0DD" },
+      { "id": "VariableID:5:11", "name": "Surface", "alias": "VariableID:5:7" },
+      { "id": "VariableID:5:12", "name": "Text", "alias": "VariableID:5:8" },
+      { "id": "VariableID:5:13", "name": "Action", "alias": "VariableID:5:9" },
+      { "id": "VariableID:5:14", "name": "Soft", "alias": "VariableID:5:10" },
+      { "id": "VariableID:5:15", "name": "Space / 16", "value": 16 },
+      { "id": "VariableID:5:16", "name": "Space / 24", "value": 24 },
+      { "id": "VariableID:5:17", "name": "Radius / 24", "value": 24 }
+    ],
+    "fontFamily": "Manrope",
+    "textStyles": [
+      { "id": "S:398226cfbfd7eedb9221bf061a3305a4d571b503,", "name": "Monotap / Display", "size": 76, "lineHeight": 82, "style": "ExtraBold" },
+      { "id": "S:c501751b65b605cb06ea119850d0f4d463c020e4,", "name": "Monotap / Heading", "size": 40, "lineHeight": 48, "style": "ExtraBold" },
+      { "id": "S:8e9b2a5266d6763d98b9e479ea08b6140d04568b,", "name": "Monotap / Title", "size": 26, "lineHeight": 34, "style": "ExtraBold" },
+      { "id": "S:b75e1babc5d8e5b071aedc3939dd81773e4a33ab,", "name": "Monotap / Body", "size": 16, "lineHeight": 26, "style": "Regular" },
+      { "id": "S:23793ac89f718b2c6415a5048b05a56b5c31ffd4,", "name": "Monotap / Button", "size": 14, "lineHeight": 20, "style": "Bold" },
+      { "id": "S:7558b85c50ac0921d2520880827efbff058872cf,", "name": "Monotap / Eyebrow", "size": 11, "lineHeight": 16, "style": "Bold" }
+    ]
+  },
+  "localHandoff": {
+    "documentation": "DESIGN.md",
+    "gallery": "design/index.html",
+    "sceneData": "design/artboard-scenes.json",
+    "builder": "design/build-artboards.mjs",
+    "previewRenderer": "design/render-previews.mjs",
+    "previewVerification": "design/preview-verification.json",
+    "artboards": [
+      { "name": "landing-desktop", "width": 1440, "height": 2680 },
+      { "name": "dashboard-desktop", "width": 1440, "height": 1050 },
+      { "name": "dashboard-mobile", "width": 390, "height": 1010 },
+      { "name": "onboarding-mobile", "width": 390, "height": 957 },
+      { "name": "contacts-mobile", "width": 390, "height": 844 },
+      { "name": "contact-editor-mobile", "width": 390, "height": 844 },
+      { "name": "settings-mobile", "width": 390, "height": 1270 },
+      { "name": "landing-mobile", "width": 390, "height": 2640 }
+    ],
+    "formats": ["svg", "png"],
+    "importPlugin": {
+      "manifest": "design/figma-import/manifest.json",
+      "code": "design/figma-import/code.js",
+      "executed": false,
+      "verifiedInsideFigma": false,
+      "nativeEditableLayers": ["frames", "text", "shapes", "icon_vectors"],
+      "notIncluded": ["component_sets", "auto_layout", "interactions", "variable_bindings"],
+      "requiredFontStyles": ["Regular", "Medium", "SemiBold", "Bold", "ExtraBold"],
+      "textPositioning": "Unverified baseline approximation: spec.y - spec.size * 0.94",
+      "networkAccess": "none",
+      "repeatBehavior": "Creates a new page each run"
+    },
+    "validation": {
+      "syntaxChecksPassed": true,
+      "renderedArtboardCount": 8,
+      "allFontsLoaded": true,
+      "textOutsideArtboardCount": 0,
+      "pngCompositionsVisuallyInspected": true,
+      "scope": "Local design rendering only; does not verify live Figma imports or application behavior"
+    }
+  },
+  "remainingFigmaWork": [
+    "Verify that all eight accepted import node IDs persist, inspect native text/vector types and Manrope fonts, and compare each screen with its PNG preview",
+    "Update the original reference artboards to current school-account wording and the v2 landing/theme screens if a current-release design handoff is needed",
+    "Convert shared controls into components and add auto-layout, interactions, and variable bindings as needed"
+  ]
+}

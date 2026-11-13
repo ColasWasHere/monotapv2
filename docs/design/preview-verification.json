@@ -1,0 +1,61 @@
+{
+  "renderer": "Playwright Chromium",
+  "results": [
+    {
+      "artboard": "landing-desktop",
+      "width": 1440,
+      "height": 2680,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "dashboard-desktop",
+      "width": 1440,
+      "height": 1050,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "dashboard-mobile",
+      "width": 390,
+      "height": 1010,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "onboarding-mobile",
+      "width": 390,
+      "height": 957,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "contacts-mobile",
+      "width": 390,
+      "height": 844,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "contact-editor-mobile",
+      "width": 390,
+      "height": 844,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "settings-mobile",
+      "width": 390,
+      "height": 1270,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    },
+    {
+      "artboard": "landing-mobile",
+      "width": 390,
+      "height": 2640,
+      "fontLoaded": true,
+      "outOfBoundsText": []
+    }
+  ]
+}

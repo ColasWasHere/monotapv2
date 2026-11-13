@@ -1,0 +1,84 @@
+# Monotap v2 deployment
+
+Monotap uses React and Vite for its interface, Cloudflare Pages for HTTPS hosting, and Pages Functions backed by D1 for school accounts and the shared call allowance. Saved contacts remain on the device.
+
+The primary website is https://monotapv2.pages.dev. Its address does not contain the old Workers account subdomain. The private source repository is https://github.com/ColasWasHere/monotapv2.
+
+## Authentication
+
+Users create an account with a name, password of 8–128 characters, and an @ortigas-cainta.sti.edu.ph email. The short local part, such as valencia.447728, is accepted for signup and login. The domain is appended automatically. Signup opens the account immediately; email/SMS codes and message providers are not used. The domain restriction does not verify mailbox ownership.
+
+D1 stores salted PBKDF2 password hashes, hashed sessions, hashed rate-limit keys, and call timestamps. Web sessions use a Secure, HttpOnly, SameSite=Lax cookie. Native sessions use a bearer token stored through the platform key store. Each account has two call-button accesses in a rolling 24-hour window across all sessions and devices. Each consumed access expires 24 hours after use. Opening the dialer consumes an access even if the user cancels the call.
+
+The production Pages project uses these bindings:
+
+- AUTH_DB: monotap-auth (deb4ee10-34ed-4f78-b82f-d5878c0b1239).
+- ALLOWED_EMAIL_DOMAIN: ortigas-cainta.sti.edu.ph.
+- APP_ORIGIN: https://monotapv2.pages.dev.
+- AUTH_SECRET: a secret of at least 32 characters, configured separately from source.
+
+Native CORS permits Android https://localhost and iOS capacitor://localhost. Production web login must use the production pages.dev origin; temporary deployment URLs are not allowed authentication origins.
+
+## Verify locally
+
+Use Node 22.12+ and JDK 21 for Android.
+
+    npm ci
+    npm run types:worker
+    npm run typecheck:worker
+    npm test
+    npm run test:auth
+    npm run test:auth-scripts
+    npm run build
+    npm run test:e2e
+    npm run deploy:check
+    npm audit --omit=dev --audit-level=high
+
+Browser tests intercept telephone navigation and use test authentication responses; worker integration tests exercise the actual D1 authentication and concurrent call-quota writes. Live release checks additionally verify real school signup/login and native sessions without calling a person.
+
+The public HTML entry is monotapmain.html. The root is served through public/_redirects. Native builds add their required index.html alias through the Vite plugin. Static security and cache headers live in public/_headers. HTML, service workers, manifests, and APKs revalidate; hashed web assets are immutable.
+
+## Build the Samsung update
+
+Configure ignored android/keystore.properties using the same key that signed the installed app. Keep that key for future updates. The release script builds the native web bundle, syncs Capacitor, and builds a signed release APK:
+
+    powershell -ExecutionPolicy Bypass -File scripts/build-android-release.ps1
+
+Copy android/app/build/outputs/apk/release/app-release.apk to public/downloads/monotap-android.apk, then run the regular web build. The native build excludes this APK to avoid embedding a download inside the app itself. APKs and signing files are ignored by Git.
+
+Install with adb install -r to preserve app data. Do not uninstall or clear app data when updating. See MOBILE.md for device verification and platform details.
+
+## Publish
+
+Authenticate Wrangler to the intended Cloudflare account and configure AUTH_SECRET on the existing monotapv2 Pages project. The local .dev.vars file is ignored and is not deployed as source. Migrations live in migrations/; apply through 0004_two_daily_calls.sql. The fourth migration preserves usage from the previous one-call allowance.
+
+    npx wrangler login
+    npx wrangler whoami
+    npm run deploy
+
+The deploy command builds the web bundle, applies D1 migrations, and deploys hosting/pages to monotapv2 on production branch main. hosting/pages/functions/api/[[path]].ts shares the worker implementation. The legacy Workers configuration remains available through npm run deploy:legacy and uses its own API origin. Its CANONICAL_ORIGIN setting redirects non-API requests to the new Pages address with HTTP 308, preserving the path and query. run_worker_first is enabled so existing static routes also reach this redirect. API routes keep serving the same authenticated implementation.
+
+Before migration, export D1 to an ignored backup location. During the November 12 release, an export was saved in artifacts/auth-backup-20261112.sql and all four migrations applied successfully.
+
+## GitHub delivery and CI
+
+The v2 remote points to ColasWasHere/monotapv2. Keep the original origin remote available for the earlier project. Publish the reviewed source with git push v2 main.
+
+.github/workflows/web.yml builds an Android verification package, audits production dependencies, runs worker/client/browser checks, and stores the verified web build. An explicit workflow dispatch with deploy enabled publishes the verified artifact to Cloudflare Pages. Automatic GitHub publication requires production environment secrets:
+
+- CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+- ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD.
+
+Do not commit credentials or signing files. Without these secrets, local authenticated deployment still works; automatic publication is not configured by this release. Verification runs use development APKs; publication requires the persistent signing identity. Mobile builds also provide Android development and iOS simulator artifacts. Native iOS delivery needs a Mac and Apple signing.
+
+## Verified release: 13 November 2026
+
+Version 2.0.1 was published to production at `https://monotapv2.pages.dev`, deployment `1f5fcc5e-d895-4b57-8146-e19d76d13706`. Cloudflare Pages Functions use the existing D1 `monotap-auth` database through `AUTH_DB`. A read-only production query confirmed all four migrations, the account/session tables, and the call-use table; D1 served the query from Singapore/APAC. Contacts and preferences retain their local-device storage.
+
+The client, worker, and authentication-script suites passed 266 tests, and the browser suite passed 26 tests. Worker typechecking, production dependency audit, web/native builds, signed Android release lint, Workers dry-run, and Pages Functions compilation passed.
+
+Live checks passed real web and short-username native login, secure sessions, independent logout/revocation, shared two-call allowance, denied origins/domains, Android/iOS CORS, security/cache headers, manifest and download metadata, and the APK checksum. No call accesses were consumed. The public download matches version 2.0.1/code 3, SHA-256 `b200c98fbf38cd5de3dcef8d4f2f376559fbdc9a4d79ca9c821992ebe63fe78f`.
+
+Live desktop and mobile Chromium checks passed the official and comparison phone fronts, saved day/night preference, contact previews, reversed scroll motion, reduced motion, and layout. The canonical comparison URL `/monotapmain?concept=signal` serves revalidating HTML. Expected signed-out `/api/auth/session` requests return HTTP 401; no framework overlays or runtime errors occurred.
+
+The local delivery folder is `artifacts/monotapv2-release`, with the APK, checksum, delivery notes, and the requested test-account details. It is ignored by Git. The app source is published to the private `ColasWasHere/monotapv2` repository. GitHub's saved OAuth login needs the `workflow` scope to publish the two Actions files; those files remain in the local checkout pending that authorization, and CI has not run yet.

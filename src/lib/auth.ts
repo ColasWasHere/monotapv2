@@ -1,0 +1,108 @@
+import { clearNativeSession, getNativeSession, isNativeApp, setNativeSession } from '../../native/monotap';
+
+export const ALLOWED_EMAIL_DOMAIN = 'ortigas-cainta.sti.edu.ph';
+export function normalizeSchoolEmail(value: string) {
+  const normalized = value.trim().toLowerCase();
+  return normalized.includes('@') ? normalized : `${normalized}@${ALLOWED_EMAIL_DOMAIN}`;
+}
+export function isSchoolEmail(email: string) {
+  const normalized = email.trim().toLowerCase();
+  if (normalized.length < 3 || normalized.length > 254 || /[\u0000-\u001f\u007f]/.test(normalized)) return false;
+  const parts = normalized.split('@');
+  return parts.length === 2 && parts[0].length <= 64 &&
+    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(parts[0]) &&
+    !parts[0].startsWith('.') && !parts[0].endsWith('.') && !parts[0].includes('..') &&
+    parts[1] === ALLOWED_EMAIL_DOMAIN;
+}
+export interface AuthUser { id: string; name: string; email: string }
+export interface AuthSession { user: AuthUser; expiresAt: string }
+export interface CallAllowance { available: boolean; remaining: number; limit: number; serverNow: number; refreshAt: number | null }
+export interface AuthCapabilities { signup: boolean; login: boolean; verification: false; email: false; sms: false }
+
+export class AuthError extends Error {
+  constructor(message: string, public status: number, public callAccess?: CallAllowance) { super(message); }
+}
+
+const native = isNativeApp();
+const base = native ? 'https://monotapv2.pages.dev/api/auth' : '/api/auth';
+
+// Keep compare-and-clear atomic with other storage work, including a newly verified session.
+let nativeStorage = Promise.resolve();
+function withNativeStorage<T>(operation: () => Promise<T>): Promise<T> {
+  const result = nativeStorage.then(operation);
+  nativeStorage = result.then(() => undefined, () => undefined);
+  return result;
+}
+function readNativeToken() { return withNativeStorage(getNativeSession); }
+function saveNativeToken(token: string) { return withNativeStorage(() => setNativeSession(token)); }
+function clearNativeToken(token: string | null) {
+  if (token === null) return Promise.resolve();
+  return withNativeStorage(async () => {
+    if (await getNativeSession() === token) await clearNativeSession();
+  });
+}
+
+async function request<T>(path: string, body?: Record<string, unknown>, explicitToken?: string | null): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (native) {
+    const token = explicitToken !== undefined ? explicitToken : await readNativeToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${base}/${path}`, {
+      method: body ? 'POST' : 'GET', headers,
+      credentials: native ? 'omit' : 'include', cache: 'no-store',
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new Error('Monotap could not connect. Check your internet connection and try again.');
+  }
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new AuthError(payload?.error || 'Monotap is temporarily unavailable. Please try again.', response.status,
+    typeof payload?.remaining === 'number' ? payload as CallAllowance : undefined);
+  if (!payload) throw new Error('Monotap returned an unexpected response. Please try again.');
+  return payload as T;
+}
+
+export async function getSession(): Promise<AuthSession | null> {
+  const token = native ? await readNativeToken() : undefined;
+  try { return await request<AuthSession>('session', undefined, token); }
+  catch (error) {
+    if (error instanceof AuthError && error.status === 401) {
+      if (native) await clearNativeToken(token ?? null);
+      return null;
+    }
+    throw error;
+  }
+}
+
+export function getCapabilities() { return request<AuthCapabilities>('capabilities'); }
+
+async function authenticate(path: 'login' | 'signup', data: Record<string, unknown>): Promise<AuthSession> {
+  const result = await request<AuthSession & { token?: string }>(path, { ...data, ...(native ? { client: 'native' } : {}) });
+  if (native) {
+    if (!result.token) throw new Error('Monotap could not save this session. Please log in again.');
+    try { await saveNativeToken(result.token); }
+    catch {
+      await request('logout', {}, result.token).catch(() => {});
+      throw new Error('Monotap could not securely save this session. Please log in again.');
+    }
+  }
+  return { user: result.user, expiresAt: result.expiresAt };
+}
+export function login(email: string, password: string) {
+  return authenticate('login', { email: normalizeSchoolEmail(email), password });
+}
+export function signup(name: string, email: string, password: string) {
+  return authenticate('signup', { name: name.trim(), email: normalizeSchoolEmail(email), password });
+}
+export function getCallAllowance() { return request<CallAllowance>('call-access'); }
+export function consumeCallAllowance() { return request<CallAllowance>('call-access/consume', {}); }
+export async function logout() {
+  const token = native ? await readNativeToken() : undefined;
+  await request<{ ok: true }>('logout', {}, token);
+  if (native) await clearNativeToken(token ?? null);
+}

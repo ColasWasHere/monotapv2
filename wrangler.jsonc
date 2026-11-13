@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "monotap",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-07",
+  "workers_dev": true,
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [{
+    "binding": "AUTH_DB",
+    "database_name": "monotap-auth",
+    "database_id": "deb4ee10-34ed-4f78-b82f-d5878c0b1239",
+    "migrations_dir": "migrations"
+  }],
+  "vars": {
+    "ALLOWED_EMAIL_DOMAIN": "ortigas-cainta.sti.edu.ph",
+    "APP_ORIGIN": "https://monotap.daviecrobar.workers.dev",
+    "CANONICAL_ORIGIN": "https://monotapv2.pages.dev",
+    "GMAIL_SENDER": "daviecrobar@gmail.com"
+  }
+}

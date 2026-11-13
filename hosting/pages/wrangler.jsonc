@@ -1,0 +1,15 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "monotapv2",
+  "pages_build_output_dir": "../../dist",
+  "compatibility_date": "2026-11-07",
+  "d1_databases": [{
+    "binding": "AUTH_DB",
+    "database_name": "monotap-auth",
+    "database_id": "deb4ee10-34ed-4f78-b82f-d5878c0b1239"
+  }],
+  "vars": {
+    "ALLOWED_EMAIL_DOMAIN": "ortigas-cainta.sti.edu.ph",
+    "APP_ORIGIN": "https://monotapv2.pages.dev"
+  }
+}

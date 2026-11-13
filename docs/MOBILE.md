@@ -1,0 +1,82 @@
+# Monotap on your phone
+
+Monotap has an Android app, an iOS source project, and an installable web app. A school account is required. Contacts and settings stay on the device; the server stores account sessions and the allowance of two call accesses every 24 hours. The system contact picker shares only the contact you choose; Monotap does not request your entire address book.
+
+## Android
+
+When the website shows an Android download, download that APK and open it on your Android phone. Permit installation from your browser if Android asks. Android 7.0 (API 24) or newer is required. The Samsung update reuses the existing development signing key so it can update the installed app and preserve its data. A public Play Store release should use a privately managed release key.
+
+Development signing keys can differ between local builds and CI runs. Updates must retain the installed app's signing identity. If Android rejects an update because its signing key changed, recover the original key and rebuild; uninstalling the previous app clears its saved contacts and settings. Release builds require the ignored `android/keystore.properties`, including `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`.
+
+To build from source, install Node.js 22+, JDK 21, and Android Studio with Android SDK 36. Set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to your Android SDK folder, then run:
+
+```sh
+npm ci
+npm run build:mobile
+npx cap sync android
+cd android
+./gradlew assembleDebug
+```
+
+On Windows use `gradlew.bat assembleDebug`. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+For a signed Windows release build with the configured persistent key and JDK 21, run:
+
+```powershell
+./scripts/build-android-release.ps1
+```
+
+The signed APK is `android/app/build/outputs/apk/release/app-release.apk`. The Android app connects to `https://monotapv2.pages.dev/api/auth` for signup, login, session checks, and call access. Signup and login use a password without a verification-code step. Students can enter a short username such as `valencia.447728`; the app appends `@ortigas-cainta.sti.edu.ph`.
+
+The native build excludes the downloadable APK from its bundled web assets. To publish a new APK on the website, copy the finished APK to `public/downloads/monotap-android.apk`, then run `npm run build` for the website. Download availability is generated from that file; a checkout without the APK does not advertise a download.
+
+To install on a connected Android phone, enable Developer options and USB debugging, connect with a data cable, and accept the device's trust prompt:
+
+```sh
+adb devices
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n app.monotap.student/.MainActivity
+```
+
+## iPhone and iPad
+
+Open the deployed Monotap website in Safari, tap Share, and choose **Add to Home Screen**. This installs the web app without an App Store download. Sign in with a school account to use it. Calling opens the system telephone prompt; contact import depends on browser support, and you can always enter a number manually.
+
+For the native iOS app, use Node.js 22+ and a Mac with Xcode 26.0 or newer. The app requires iOS/iPadOS 15 or newer. Installing on a physical device also requires an Apple signing identity:
+
+```sh
+npm ci
+npm run build:mobile
+npx cap sync ios
+npx cap open ios
+```
+
+In Xcode, choose the `App` target, set your development team, select your connected iPhone, and run. Distribution to other iPhones requires Apple provisioning, TestFlight, or an App Store release. An Android APK cannot be installed on iOS.
+
+The build workflow is configured to compile for the iOS Simulator on the `macos-26` runner using Xcode 26.6 and archive its `.app` bundle. This workflow has not been run yet, so native iOS compilation remains unverified. A simulator `.app` is not an IPA and cannot be installed on a physical iPhone. A device build must be compiled and signed for that device or distributed through Apple's supported release channels.
+
+## Calling and contact privacy
+
+The default contact is **09670260645**. This is a personal safety contact, not an official emergency dispatch service. Replace it with a trusted person or the correct emergency number for your location.
+
+The emergency button first checks the account's call allowance, then hands the selected number to the device's dialer. Monotap does not automatically place calls, send messages, or upload contacts. Calling needs a working internet connection for account access and working phone service; installing the app does not create emergency connectivity. Each dialer opening uses one of the two accesses in the account's 24-hour window, even if the user does not place a call. For urgent calling when Monotap access is unavailable, use the device's phone app directly.
+
+Android uses its selected-phone contact picker and iOS uses `CNContactPickerViewController`. Neither native app declares a broad contacts permission. Only the chosen name and number are returned to the local app.
+
+Monotap does not sync settings to its own cloud service. Android app backup is disabled. The iOS project does not exclude app data from operating-system backups, so settings may be included in the device's normal backup according to its configuration. Web settings follow the browser's storage and backup behavior.
+
+## Verified environments
+
+On 7 November 2026, the Android APK was installed and launched on the connected Samsung Galaxy A02 (SM-A025F), running Android 12/API 31 with WebView 156.0.8078.47. The introductory screen, completion button, dashboard, and contact navigation worked. The native contact picker imported the selected contact with the authorized number **09670260645**; canceling a later picker attempt preserved the editor fields. The saved contact and one-tap selection survived force-stop and relaunch. The dashboard call button opened Samsung's dialer with **09670260645**. No call was placed, and telephone service was not tested.
+
+The APK verified on 7 November was package `app.monotap.student`, version 1.0 (code 1), 4,287,666 bytes, minimum API 24 and target API 36. SHA-256: `dedf520387e87318b25df9292d6344d91ba89a97dfdd1c410c3a671312d0bb50`. Its development signature was verified. It has since been replaced in the website's downloads by version 2.
+
+On 12 November 2026, the signed release build succeeded with JDK 21 and SDK 36, including Gradle's release lint checks. `public/downloads/monotap-android.apk` is version 2.0.0 (code 2), 3,346,091 bytes, minimum API 24 and target API 36. SHA-256: `22d0967d8be66d1148713b0fbc3146cc6a604e3ddb625d379b1bf3171a4aa65b`. The same APK and a checksum file are available in the ignored `artifacts/monotapv2-release` delivery folder.
+
+The signature matches the existing Samsung installation: certificate SHA-256 `c71610dcbf0554c71ed8744a36ae67bc7190456c0ca92234bad5b8eec926a738`. `adb install -r` succeeded on Samsung Galaxy A02 (SM-A025F), and the installed package reports version 2.0.0/code 2 with its original installation date preserved. The release is not debuggable. The manifest declares neither `READ_CONTACTS` nor `CALL_PHONE`; cleartext traffic and Android app backup are disabled. The bundled web assets exclude the downloadable APK and use the new Pages API address. The app's reconnect state rendered correctly while the Pages API was awaiting deployment; account and contact-preservation checks follow deployment.
+
+Native iOS compilation and device installation require macOS/Xcode. This Windows workspace can generate the iOS project but cannot sign or build an IPA. No iPhone or Mac is connected, so native iOS installation has not been tested here. The published website has browser validation recorded in the deployment documentation; a live Samsung Chrome check has not yet been completed.
+
+On 13 November 2026, version 2.0.1/code 3 passed the signed Android release build and lint with JDK 21/SDK 36. The APK is 3,350,715 bytes, SHA-256 `b200c98fbf38cd5de3dcef8d4f2f376559fbdc9a4d79ca9c821992ebe63fe78f`, and retains the same signing certificate. The website download was checked against this exact checksum. Native Android and iOS web assets were synchronized with the final interface and exclude the downloadable APK.
+
+`adb install -r` updated the connected Samsung Galaxy A02 to 2.0.1/code 3 while preserving its 7 November installation date. The existing Trusted contact and Haha contact, including Haha's one-tap selection, matched the latest pre-update contact screen. Day/night mode, logout, fresh password login, and contacts after login were verified. A network timeout on the first login attempt cleared after retry; credentials were accepted and both call accesses remained available. No call was placed or allowance consumed. Automatic approval review blocked the optional action to open the deployed website in Samsung Chrome, so that browser-specific check remains unverified.

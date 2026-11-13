@@ -1,0 +1,15 @@
+{
+  "name": "Monotap · Editable GUI import",
+  "id": "monotap-local-gui-import",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": [
+    "figma"
+  ],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": [
+      "none"
+    ]
+  }
+}
