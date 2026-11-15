@@ -64,6 +64,9 @@ try {
   const revoke = await api('/api/admin/sessions/revoke', { session: admin, data: { userId: accounts.test.id, reason: 'Release verification: session revocation' } });
   assert.equal(revoke.response.status, 200);
   for (const session of [testWeb, testNative]) assert.equal((await api('/api/auth/session', { session, client: session.client })).response.status, 401, 'revoked session');
+  const adminRedirect = await fetch(origin + '/admin', { redirect: 'manual' });
+  assert.equal(adminRedirect.status, 302, 'admin route redirect');
+  assert.equal(new URL(adminRedirect.headers.get('location'), origin).hash, '#/admin', 'admin destination retained');
   const page = await fetch(origin + '/admin');
   assert.equal(page.status, 200, 'admin route shell');
   assert.match(await page.text(), /monotapmain-/);

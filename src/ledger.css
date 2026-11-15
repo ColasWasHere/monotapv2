@@ -1,0 +1,75 @@
+/* The privacy section has a dark surface in both site themes. */
+.mt-ledger-art {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 470px;
+}
+.mt-ledger {
+  width: min(100%, 460px);
+  border-block: 1px solid #bd92724a;
+  color: #eceee7;
+}
+.mt-ledger-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 22px;
+  color: #d2b195;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.mt-ledger-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 12px 30px;
+  color: #eceee7;
+  font-size: 44px;
+  line-height: 1.1;
+  letter-spacing: -.055em;
+}
+.mt-ledger-title > span {
+  color: #d2b195;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.mt-ledger-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-top: 1px solid #eceee722;
+  padding-block: 23px;
+}
+.mt-ledger-row > span:first-child {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 47px;
+  height: 47px;
+  border-radius: 50%;
+  background: #2a382c;
+  color: #abc997;
+  font-size: 18px;
+}
+.mt-ledger-row:nth-of-type(4) > span:first-child { background: #352c25; color: #d7b69b; }
+.mt-ledger-row > div { display: flex; flex-direction: column; min-width: 0; gap: 7px; }
+.mt-ledger-row strong { color: #eceee7; font-size: 16px; font-weight: 550; line-height: 1.4; }
+.mt-ledger-row small { color: #b0b9b0; font-size: 11px; line-height: 1.5; }
+.mt-ledger-dot { flex-shrink: 0; margin-left: auto; width: 5px; height: 5px; border-radius: 50%; background: #abc997; }
+.mt-ledger-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #eceee722;
+  padding-block: 23px;
+  color: #b0b9b0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.mt-ledger-footer > span:last-child { display: flex; align-items: center; gap: 8px; color: #abc997; }
+@media (max-width: 900px) { .mt-ledger-title { font-size: 34px; } }
+@media (max-width: 680px) { .mt-ledger-art { min-height: 390px; } }

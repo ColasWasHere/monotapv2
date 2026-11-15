@@ -19,7 +19,7 @@ export default function CircleScene() {
     <div className="mt-circle-top"><span>Your circle.</span><span>Choose your person <ArrowUpRight size={15} /></span></div>
     <div className="mt-circle-canvas">
       <div className="mt-circle-orbit mt-circle-orbit-outer" aria-hidden="true" />
-      <svg className="mt-circle-connection" viewBox="0 0 500 490" preserveAspectRatio="none" aria-hidden="true"><path key={selected} d={connections[selected]} /></svg>
+      <svg className="mt-circle-connection" viewBox="0 0 500 490" preserveAspectRatio="none" fill="none" aria-hidden="true"><path key={selected} d={connections[selected]} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>
       <div className="mt-circle-center">
         <span className="mt-circle-person-name">{person.name}</span>
         <button className="mt-circle-call" aria-label="Try the call button preview" aria-pressed={connected} onClick={() => setConnected(value => !value)}>

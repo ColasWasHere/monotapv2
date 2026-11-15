@@ -122,7 +122,7 @@ test('reduced motion keeps the 3D preview still while explicit controls and sect
   await expect(rotation).toHaveValue('-23');
   await page.getByRole('heading', { name: 'Your people. Your device.' }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('heading', { name: 'Your people. Your device.' })).toBeVisible();
-  expect(await page.locator('.mt-local-stack').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+  expect(await page.locator('.mt-ledger').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
