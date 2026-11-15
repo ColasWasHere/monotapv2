@@ -14,9 +14,9 @@ export function isSchoolEmail(email: string) {
     !parts[0].startsWith('.') && !parts[0].endsWith('.') && !parts[0].includes('..') &&
     parts[1] === ALLOWED_EMAIL_DOMAIN;
 }
-export interface AuthUser { id: string; name: string; email: string }
+export interface AuthUser { id: string; name: string; email: string; username?: string; role?: 'user' | 'admin'; isTest?: boolean }
 export interface AuthSession { user: AuthUser; expiresAt: string }
-export interface CallAllowance { available: boolean; remaining: number; limit: number; serverNow: number; refreshAt: number | null }
+export interface CallAllowance { available: boolean; remaining: number; limit: number; bonusCalls?: number; serverNow: number; refreshAt: number | null }
 export interface AuthCapabilities { signup: boolean; login: boolean; verification: false; email: false; sms: false }
 
 export class AuthError extends Error {
@@ -24,7 +24,10 @@ export class AuthError extends Error {
 }
 
 const native = isNativeApp();
-const base = native ? 'https://monotapv2.pages.dev/api/auth' : '/api/auth';
+const apiBase = native ? 'https://monotapv2.pages.dev/api' : '/api';
+export interface AdminUser extends AuthUser { username: string; role: 'user' | 'admin'; isTest: boolean; createdAt: number; bonusCalls: number }
+export interface AdminActivity { id: string; action: string; targetName: string; actorName: string; amount: number | null; reason: string; createdAt: number }
+export interface AdminDashboard { stats: { accounts: number; admins: number; testAccounts: number; activeSessions: number; callsToday: number; bonusCalls: number }; recentActivity: AdminActivity[] }
 
 // Keep compare-and-clear atomic with other storage work, including a newly verified session.
 let nativeStorage = Promise.resolve();
@@ -42,7 +45,7 @@ function clearNativeToken(token: string | null) {
   });
 }
 
-async function request<T>(path: string, body?: Record<string, unknown>, explicitToken?: string | null): Promise<T> {
+async function request<T>(path: string, body?: Record<string, unknown>, explicitToken?: string | null, area: 'auth' | 'admin' = 'auth'): Promise<T> {
   const headers: Record<string, string> = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (native) {
@@ -51,7 +54,7 @@ async function request<T>(path: string, body?: Record<string, unknown>, explicit
   }
   let response: Response;
   try {
-    response = await fetch(`${base}/${path}`, {
+    response = await fetch(`${apiBase}/${area}/${path}`, {
       method: body ? 'POST' : 'GET', headers,
       credentials: native ? 'omit' : 'include', cache: 'no-store',
       body: body ? JSON.stringify(body) : undefined,
@@ -97,8 +100,12 @@ export function login(email: string, password: string) {
   return authenticate('login', { email: normalizeSchoolEmail(email), password });
 }
 export function signup(name: string, email: string, password: string) {
-  return authenticate('signup', { name: name.trim(), email: normalizeSchoolEmail(email), password });
+  return authenticate('signup', { name: name.normalize('NFKC').trim().replace(/\s+/gu, ' '), email: normalizeSchoolEmail(email), password });
 }
+export function getAdminDashboard() { return request<AdminDashboard>('dashboard', undefined, undefined, 'admin'); }
+export function getAdminUsers(query = '') { return request<{ users: AdminUser[] }>(`users?q=${encodeURIComponent(query)}`, undefined, undefined, 'admin'); }
+export function grantCalls(userId: string, amount: number, reason: string) { return request<{ ok: true; bonusCalls: number }>('call-grants', { userId, amount, reason }, undefined, 'admin'); }
+export function revokeUserSessions(userId: string, reason: string) { return request<{ ok: true; revoked: number }>('sessions/revoke', { userId, reason }, undefined, 'admin'); }
 export function getCallAllowance() { return request<CallAllowance>('call-access'); }
 export function consumeCallAllowance() { return request<CallAllowance>('call-access/consume', {}); }
 export async function logout() {

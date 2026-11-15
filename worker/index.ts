@@ -9,10 +9,10 @@ const SESSION_LIFETIME = 7 * 24 * 60 * 60_000;
 const CALL_REFRESH = 24 * 60 * 60_000;
 type Database = D1DatabaseSession;
 type AuthEnv = Env & { AUTH_SECRET: string; CANONICAL_ORIGIN?: string };
-interface UserRow { id: string; email: string; name: string; password_hash: string; password_salt: string }
+interface UserRow { id: string; email: string; name: string; username: string; role: 'user' | 'admin'; is_test: number; password_hash: string; password_salt: string }
 
-interface SessionRow { id: string; name: string; email: string; expires_at: number }
-interface CallAccess { available: boolean; remaining: number; limit: number; serverNow: number; refreshAt: number | null }
+interface SessionRow { id: string; name: string; email: string; username: string; role: 'user' | 'admin'; is_test: number; expires_at: number }
+interface CallAccess { available: boolean; remaining: number; limit: number; serverNow: number; refreshAt: number | null; bonusCalls: number }
 class HttpError extends Error {
   constructor(public status: number, message: string, public retryAfter?: number, public callAccess?: CallAccess) { super(message); }
 }
@@ -81,12 +81,17 @@ function allowedEmail(data: Record<string, unknown>, env: AuthEnv): string {
   if (parts[1] !== env.ALLOWED_EMAIL_DOMAIN.toLowerCase()) throw new HttpError(403, `Use your @${env.ALLOWED_EMAIL_DOMAIN} school email.`);
   return email;
 }
+function accountName(data: Record<string, unknown>): string {
+  const name = field(data, 'name', 1, 80).normalize('NFKC').trim().replace(/\s+/gu, ' ');
+  if (!name || name.length > 80 || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/u.test(name)) throw new HttpError(400, 'Enter a valid name.');
+  return name;
+}
 async function rateLimit(db: Database, env: AuthEnv, request: Request, action: string, email?: string): Promise<void> {
   const now = Date.now();
   const window = action === 'signup' || action === 'resend' ? 60 * 60_000 : 15 * 60_000;
   const start = Math.floor(now / window) * window;
-  const ipLimits: Record<string, number> = { login: 20, signup: 10, resend: 10, verify: 60 };
-  const emailLimits: Record<string, number> = { login: 8, signup: 5 };
+  const ipLimits: Record<string, number> = { login: 20, signup: 10, resend: 10, verify: 60, admin: 100 };
+  const emailLimits: Record<string, number> = { login: 8, signup: 5, admin: 50 };
   const subjects = [{ value: `ip:${request.headers.get('CF-Connecting-IP') || 'local'}`, limit: ipLimits[action] }];
   if (email) subjects.push({ value: `email:${email}`, limit: emailLimits[action] });
   const keys = await Promise.all(subjects.map(subject => hmac(env.AUTH_SECRET, `rate:${action}:${subject.value}`)));
@@ -98,16 +103,17 @@ async function rateLimit(db: Database, env: AuthEnv, request: Request, action: s
   }
 }
 function sessionPayload(row: SessionRow) {
-  return { user: { id: row.id, name: row.name, email: row.email }, expiresAt: new Date(row.expires_at).toISOString() };
+  return { user: { id: row.id, name: row.name, email: row.email, username: row.username, role: row.role, isTest: Boolean(row.is_test) }, expiresAt: new Date(row.expires_at).toISOString() };
 }
 async function authenticate(request: Request, data: Record<string, unknown>, env: AuthEnv, db: Database, client: 'web' | 'native', kind: 'signup' | 'login'): Promise<Response> {
   if ((client === 'native' && data.client !== 'native') || (client === 'web' && data.client !== undefined)) throw new HttpError(400, 'The session client is invalid.');
   const email = allowedEmail(data, env);
   await rateLimit(db, env, request, kind, email);
   const password = field(data, 'password', 8, 128, false);
-  const name = kind === 'signup' ? field(data, 'name', 1, 80) : null;
-  const user = await db.prepare('SELECT id,email,name,password_hash,password_salt FROM auth_users WHERE email=?1').bind(email).first<UserRow>();
+  const name = kind === 'signup' ? accountName(data) : null;
+  const user = await db.prepare('SELECT id,email,name,username,role,is_test,password_hash,password_salt FROM auth_users WHERE email=?1').bind(email).first<UserRow>();
   if (kind === 'signup' && user) throw new HttpError(409, 'This account already exists. Please log in.');
+  if (name && await db.prepare('SELECT id FROM auth_users WHERE name_key=?1').bind(name.toLowerCase()).first()) throw new HttpError(409, 'This name is already taken. Choose a unique account name.');
   const salt = user?.password_salt ?? randomHex(16);
   const hash = await passwordHash(password, salt);
   if (kind === 'login' && (!user || !equalHash(hash, user.password_hash))) throw new HttpError(401, 'The username or password is incorrect.');
@@ -117,15 +123,15 @@ async function authenticate(request: Request, data: Record<string, unknown>, env
   const tokenHash = await sha256(token);
   const expiresAt = now + SESSION_LIFETIME;
   const statements: D1PreparedStatement[] = [];
-  if (kind === 'signup') statements.push(db.prepare(`INSERT INTO auth_users(id,email,name,password_hash,password_salt,password_iterations,created_at)
-    VALUES(?1,?2,?3,?4,?5,100000,?6) ON CONFLICT(email) DO NOTHING`).bind(userId, email, name, hash, salt, now));
+  if (kind === 'signup') statements.push(db.prepare(`INSERT INTO auth_users(id,email,name,name_key,password_hash,password_salt,password_iterations,created_at)
+    VALUES(?1,?2,?3,?4,?5,?6,100000,?7) ON CONFLICT DO NOTHING`).bind(userId, email, name, name!.toLowerCase(), hash, salt, now));
   // Validate credentials inside the session insert, including concurrent password updates.
   statements.push(db.prepare(`INSERT INTO auth_sessions(token_hash,user_id,client,created_at,expires_at)
     SELECT ?1,id,?2,?3,?4 FROM auth_users WHERE id=?5 AND password_hash=?6 AND password_salt=?7`).bind(tokenHash, client, now, expiresAt, userId, hash, salt));
-  statements.push(db.prepare('SELECT u.id,u.name,u.email,s.expires_at FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=?1').bind(tokenHash));
+  statements.push(db.prepare('SELECT u.id,u.name,u.email,u.username,u.role,u.is_test,s.expires_at FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id WHERE s.token_hash=?1').bind(tokenHash));
   const results = await db.batch<SessionRow>(statements);
   const saved = results.at(-1)!.results[0];
-  if (!saved) throw new HttpError(kind === 'signup' ? 409 : 401, kind === 'signup' ? 'This account already exists. Please log in.' : 'The account changed. Please log in again.');
+  if (!saved) throw new HttpError(kind === 'signup' ? 409 : 401, kind === 'signup' ? 'This username or name is already taken.' : 'The account changed. Please log in again.');
   if (client === 'native') return json({ ...sessionPayload(saved), token });
   return json(sessionPayload(saved), 200, { 'Set-Cookie': `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_LIFETIME / 1000}` });
 }
@@ -142,7 +148,7 @@ async function session(request: Request, db: Database, client: 'web' | 'native')
   const saved = sessionToken(request, client);
   if (!saved.token) throw new HttpError(401, 'Please log in to continue.');
   const hash = await sha256(saved.token);
-  const row = await db.prepare(`SELECT u.id,u.name,u.email,s.expires_at FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
+  const row = await db.prepare(`SELECT u.id,u.name,u.email,u.username,u.role,u.is_test,s.expires_at FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
     WHERE s.token_hash=?1 AND s.expires_at>?2 AND s.client=?3`).bind(hash, Date.now(), saved.client).first<SessionRow>();
   if (!row) throw new HttpError(401, 'Your session has expired. Please log in again.');
   return json(sessionPayload(row));
@@ -159,23 +165,103 @@ async function callAccess(request: Request, db: Database, client: 'web' | 'nativ
   const now = Date.now();
   let consumed = false;
   if (consume) {
-    // The single SQLite write checks the live session and rolling quota across every device.
-    const used = await db.prepare(`INSERT INTO auth_call_uses(id,user_id,used_at)
-      SELECT ?1,s.user_id,?3 FROM auth_sessions s WHERE s.token_hash=?2 AND s.expires_at>?3 AND s.client=?4
-      AND (SELECT count(*) FROM auth_call_uses a WHERE a.user_id=s.user_id AND a.used_at>?5)<2 RETURNING id`
+    // Selection, quota check, and the bonus-decrement trigger share one atomic write.
+    const used = await db.prepare(`INSERT INTO auth_call_uses(id,user_id,used_at,source)
+      SELECT ?1,s.user_id,?3,CASE WHEN (SELECT count(*) FROM auth_call_uses a WHERE a.user_id=s.user_id AND a.source='daily' AND a.used_at>?5)<2 THEN 'daily' ELSE 'bonus' END
+      FROM auth_sessions s WHERE s.token_hash=?2 AND s.expires_at>?3 AND s.client=?4
+      AND ((SELECT count(*) FROM auth_call_uses a WHERE a.user_id=s.user_id AND a.source='daily' AND a.used_at>?5)<2
+        OR coalesce((SELECT remaining FROM auth_call_bonus b WHERE b.user_id=s.user_id),0)>0) RETURNING id`
     ).bind(crypto.randomUUID(), hash, now, saved.client, now - CALL_REFRESH).first<{ id: string }>();
     consumed = Boolean(used);
   }
   const checkedAt = Date.now();
-  const row = await db.prepare(`SELECT count(a.id) AS used, min(a.used_at) AS first_used_at FROM auth_sessions s
-    LEFT JOIN auth_call_uses a ON a.user_id=s.user_id AND a.used_at>?4
+  const row = await db.prepare(`SELECT count(a.id) AS used, min(a.used_at) AS first_used_at,coalesce(b.remaining,0) AS bonus_calls FROM auth_sessions s
+    LEFT JOIN auth_call_uses a ON a.user_id=s.user_id AND a.source='daily' AND a.used_at>?4
+    LEFT JOIN auth_call_bonus b ON b.user_id=s.user_id
     WHERE s.token_hash=?1 AND s.expires_at>?2 AND s.client=?3 GROUP BY s.user_id`
-  ).bind(hash, checkedAt, saved.client, checkedAt - CALL_REFRESH).first<{ used: number; first_used_at: number | null }>();
+  ).bind(hash, checkedAt, saved.client, checkedAt - CALL_REFRESH).first<{ used: number; first_used_at: number | null; bonus_calls: number }>();
   if (!row) throw new HttpError(401, 'Your session has expired. Please log in again.');
-  const remaining = Math.max(0, 2 - row.used);
-  const access: CallAccess = { available: remaining > 0, remaining, limit: 2, serverNow: checkedAt, refreshAt: row.first_used_at === null ? null : row.first_used_at + CALL_REFRESH };
+  const remaining = Math.max(0, 2 - row.used) + row.bonus_calls;
+  const access: CallAccess = { available: remaining > 0, remaining, limit: 2, bonusCalls: row.bonus_calls, serverNow: checkedAt, refreshAt: row.first_used_at === null ? null : row.first_used_at + CALL_REFRESH };
   if (consume && !consumed) throw new HttpError(429, 'Both daily calls have been used. Each call refreshes 24 hours after use.', Math.max(1, Math.ceil(((access.refreshAt ?? checkedAt) - checkedAt) / 1000)), access);
   return json(access);
+}
+async function requireAdmin(request: Request, db: Database, client: 'web' | 'native'): Promise<{ row: SessionRow; hash: string; client: 'web' | 'native' }> {
+  const saved = sessionToken(request, client);
+  if (!saved.token) throw new HttpError(401, 'Please log in to continue.');
+  const hash = await sha256(saved.token);
+  const row = await db.prepare(`SELECT u.id,u.name,u.email,u.username,u.role,u.is_test,s.expires_at FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
+    WHERE s.token_hash=?1 AND s.expires_at>?2 AND s.client=?3`).bind(hash, Date.now(), saved.client).first<SessionRow>();
+  if (!row) throw new HttpError(401, 'Your session has expired. Please log in again.');
+  if (row.role !== 'admin') throw new HttpError(403, 'This page is only available to administrators.');
+  return { row, hash, client: saved.client };
+}
+async function adminRead(request: Request, db: Database, client: 'web' | 'native', url: URL): Promise<Response> {
+  await requireAdmin(request, db, client);
+  if (url.pathname === '/api/admin/users') {
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (q.length > 80) throw new HttpError(400, 'Keep the account search under 80 characters.');
+    // instr performs a literal search; user wildcard characters have no special meaning.
+    const result = await db.prepare(`SELECT u.id,u.name,u.email,u.username,u.role,u.is_test AS isTest,u.created_at AS createdAt,coalesce(b.remaining,0) AS bonusCalls
+      FROM auth_users u LEFT JOIN auth_call_bonus b ON b.user_id=u.id
+      WHERE ?1='' OR instr(lower(u.name),lower(?1))>0 OR instr(u.username,lower(?1))>0
+      ORDER BY u.created_at DESC,u.id LIMIT 100`).bind(q).all();
+    return json({ users: result.results.map(row => ({ ...row, isTest: Boolean(row.isTest) })) });
+  }
+  if (url.pathname !== '/api/admin/dashboard') throw new HttpError(404, 'This API endpoint does not exist.');
+  const now = Date.now();
+  const today = Math.floor((now + 8 * 60 * 60_000) / CALL_REFRESH) * CALL_REFRESH - 8 * 60 * 60_000;
+  const results = await db.batch([
+    db.prepare(`SELECT count(*) AS accounts,sum(role='admin') AS admins,sum(is_test=1) AS testAccounts,
+      (SELECT count(*) FROM auth_sessions WHERE expires_at>?1) AS activeSessions,
+      (SELECT count(*) FROM auth_call_uses WHERE used_at>=?2) AS callsToday,
+      (SELECT coalesce(sum(remaining),0) FROM auth_call_bonus) AS bonusCalls FROM auth_users`).bind(now, today),
+    db.prepare(`SELECT a.id,a.action,a.amount,a.reason,a.created_at AS createdAt,actor.name AS actorName,target.name AS targetName
+      FROM auth_admin_audit a JOIN auth_users actor ON actor.id=a.actor_id JOIN auth_users target ON target.id=a.target_id ORDER BY a.created_at DESC,a.id LIMIT 20`),
+  ]);
+  return json({ stats: results[0].results[0], recentActivity: results[1].results });
+}
+async function adminMutation(request: Request, data: Record<string, unknown>, env: AuthEnv, db: Database, client: 'web' | 'native', path: string): Promise<Response> {
+  const admin = await requireAdmin(request, db, client);
+  await rateLimit(db, env, request, 'admin', admin.row.email);
+  const userId = field(data, 'userId', 1, 80);
+  const reason = field(data, 'reason', 3, 200);
+  const target = await db.prepare('SELECT id,role FROM auth_users WHERE id=?1').bind(userId).first<{ id: string; role: string }>();
+  if (!target) throw new HttpError(404, 'This account does not exist.');
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  if (path === '/api/admin/call-grants') {
+    if (typeof data.amount !== 'number' || !Number.isInteger(data.amount) || data.amount < 1 || data.amount > 100) throw new HttpError(400, 'Grant between 1 and 100 extra call uses.');
+    // Recheck the administrator's live role/session inside the write. The audit trigger adds the balance atomically.
+    const created = await db.prepare(`INSERT INTO auth_admin_audit(id,actor_id,target_id,action,amount,reason,created_at)
+      SELECT ?1,s.user_id,?4,'call-grant',?5,?6,?7 FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
+      WHERE s.token_hash=?2 AND s.client=?3 AND s.expires_at>?7 AND u.role='admin'
+      AND EXISTS(SELECT 1 FROM auth_users WHERE id=?4)
+      AND coalesce((SELECT remaining FROM auth_call_bonus WHERE user_id=?4),0)+?5<=1000 RETURNING id`
+    ).bind(id, admin.hash, admin.client, userId, data.amount, reason, now).first();
+    if (!created) {
+      await requireAdmin(request, db, client);
+      throw new HttpError(409, 'This account cannot hold more than 1,000 extra call uses.');
+    }
+    const bonus = await db.prepare('SELECT remaining FROM auth_call_bonus WHERE user_id=?1').bind(userId).first<{ remaining: number }>();
+    return json({ ok: true, bonusCalls: bonus!.remaining });
+  }
+  if (path === '/api/admin/sessions/revoke') {
+    if (target.role === 'admin') throw new HttpError(400, 'Administrator sessions cannot be revoked here.');
+    const results = await db.batch([
+      db.prepare(`INSERT INTO auth_admin_audit(id,actor_id,target_id,action,amount,reason,created_at)
+        SELECT ?1,s.user_id,?4,'sessions-revoke',0,?5,?6 FROM auth_sessions s JOIN auth_users u ON u.id=s.user_id
+        WHERE s.token_hash=?2 AND s.client=?3 AND s.expires_at>?6 AND u.role='admin'
+        AND EXISTS(SELECT 1 FROM auth_users WHERE id=?4 AND role='user') RETURNING id`).bind(id, admin.hash, admin.client, userId, reason, now),
+      db.prepare('DELETE FROM auth_sessions WHERE user_id=?1 AND EXISTS(SELECT 1 FROM auth_admin_audit WHERE id=?2)').bind(userId, id),
+    ]);
+    if (!results[0].results.length) {
+      await requireAdmin(request, db, client);
+      throw new HttpError(409, 'The account changed. Refresh and try again.');
+    }
+    return json({ ok: true, revoked: results[1].meta.changes });
+  }
+  throw new HttpError(404, 'This API endpoint does not exist.');
 }
 async function cleanup(db: D1Database): Promise<void> {
   const now = Date.now();
@@ -220,6 +306,7 @@ export default {
         const db = env.AUTH_DB.withSession('first-primary');
         if (request.method === 'GET' && url.pathname === '/api/auth/session') response = await session(request, db, client);
         else if (request.method === 'GET' && url.pathname === '/api/auth/call-access') response = await callAccess(request, db, client);
+        else if (request.method === 'GET' && url.pathname.startsWith('/api/admin/')) response = await adminRead(request, db, client, url);
         else if (request.method === 'POST') {
           if (!request.headers.get('Origin')) throw new HttpError(403, 'An origin is required.');
           const data = await body(request);
@@ -228,6 +315,8 @@ export default {
             case '/api/auth/signup': response = await authenticate(request, data, env, db, client, 'signup'); break;
             case '/api/auth/logout': response = await logout(request, db, client); break;
             case '/api/auth/call-access/consume': response = await callAccess(request, db, client, true); break;
+            case '/api/admin/call-grants':
+            case '/api/admin/sessions/revoke': response = await adminMutation(request, data, env, db, client, url.pathname); break;
             default: throw new HttpError(404, 'This API endpoint does not exist.');
           }
         } else throw new HttpError(url.pathname.startsWith('/api/auth/') ? 405 : 404, 'This request is not supported.');

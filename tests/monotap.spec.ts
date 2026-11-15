@@ -77,7 +77,7 @@ test('introduction, preview, install options and first setup respond without run
 });
 
 test('the 3D phone rotates with keyboard and drag controls and returns to its original view', async ({ page }) => {
-  await page.goto(entry);
+  await page.goto(`${entry}?concept=signal`);
   const rotation = page.getByRole('slider', { name: 'Rotate phone' });
   await expect(rotation).toHaveValue('-24');
   await rotation.focus();
@@ -106,7 +106,7 @@ test('the 3D phone rotates with keyboard and drag controls and returns to its or
 test('reduced motion keeps the 3D preview still while explicit controls and sections stay usable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(entry);
+  await page.goto(`${entry}?concept=signal`);
   await page.getByRole('slider', { name: 'Rotate phone' }).scrollIntoViewIfNeeded();
   const initial = await page.locator('.mt-device').evaluate(element => getComputedStyle(element).transform);
   await page.locator('.mt-scene-stage').scrollIntoViewIfNeeded();
@@ -204,12 +204,13 @@ test('the separate phone-front concept leaves the official design available', as
   await expect(page.getByText('You’ve got this', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to official' }).click();
   await expect(page.locator('.mt-phone-screen-concept')).toHaveCount(0);
-  await expect(page.locator('.mt-phone-greeting')).toHaveText('You’re one tap away.', { useInnerText: true });
+  await expect(page.locator('.mt-circle-scene')).toBeVisible();
+  await expect(page.locator('.mt-circle-person-name')).toHaveText('Family');
 });
 
 test('phone motion responds to scrolling down and reverses when scrolling up', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto(entry);
+  await page.goto(`${entry}?concept=signal`);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const device = page.locator('.mt-device');
   await expect.poll(() => device.evaluate(element => getComputedStyle(element).transform)).not.toBe('none');
@@ -218,6 +219,23 @@ test('phone motion responds to scrolling down and reverses when scrolling up', a
   await expect.poll(() => device.evaluate(element => getComputedStyle(element).transform)).not.toBe(initial);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(() => device.evaluate(element => getComputedStyle(element).transform)).toBe(initial);
+});
+
+test('the contact circle switches people and offers a safe keyboard call preview', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(entry);
+  await expect(page.locator('.mt-device')).toHaveCount(0);
+  await expect(page.locator('video')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Choose Friend in preview' }).click();
+  await expect(page.locator('.mt-circle-person-name')).toHaveText('Friend');
+  const call = page.getByRole('button', { name: 'Try the call button preview' });
+  await call.focus();
+  await page.keyboard.press('Space');
+  await expect(call).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('A little reassurance.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose Family in preview' }).click();
+  await expect(call).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.locator('.mt-circle-connection path').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
 });
 
 test('contact previews select a person and the add action opens contact setup', async ({ page }) => {

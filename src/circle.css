@@ -1,0 +1,68 @@
+.mt-circle-scene { --circle-surface: #e9eddc; --circle-line: #427b5430; --circle-ink: #284332; position: relative; width: 100%; min-width: 0; padding: 25px 0 30px; color: var(--circle-ink); }
+.mt-circle-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-inline: 24px; font-size: 11px; }
+.mt-circle-top > span:first-child { font-size: 20px; font-weight: 600; letter-spacing: -.04em; }
+.mt-circle-top > span:last-child { display: flex; align-items: center; gap: 9px; color: #778370; }
+.mt-circle-canvas { position: relative; height: 490px; margin-block: 18px; }
+.mt-circle-orbit { position: absolute; top: 50%; left: 50%; border: 1px solid var(--circle-line); border-radius: 50%; translate: -50% -50%; pointer-events: none; }
+.mt-circle-orbit-outer { width: 94%; aspect-ratio: 1; max-width: 480px; }
+.mt-circle-orbit-inner { width: 72%; aspect-ratio: 1; max-width: 360px; border-style: dashed; }
+.mt-circle-axis { position: absolute; width: 93%; height: 1px; top: 50%; left: 3.5%; background: var(--circle-line); rotate: -30deg; }
+.mt-circle-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 18px; }
+.mt-circle-person-name { font-size: 12px; font-weight: 650; }
+.mt-circle-call { width: 174px; height: 174px; border: 1px solid #c4d2b8; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: var(--circle-surface); color: var(--circle-ink); box-shadow: 0 0 0 18px #427b5407, 0 0 0 37px #427b5405, 0 25px 40px #233e1b12; font-size: 13px; font-weight: 650; transition: background .25s, scale .25s, box-shadow .25s; }
+.mt-circle-call:hover { scale: 1.04; background: #dce7c9; }
+.mt-circle-call[aria-pressed='true'] { background: #427b54; color: #f5f5f0; box-shadow: 0 0 0 20px #427b5412, 0 0 0 42px #427b5408; }
+.mt-circle-caption { font-size: 11px; color: #76816d; }
+.mt-circle-person { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 5px; border: 0; background: var(--mt-paper); color: var(--circle-ink); font-size: 10px; transition: translate .25s; }
+.mt-circle-person > span { display: grid; place-items: center; width: 58px; height: 58px; border: 1px solid #c5ceb9; border-radius: 50%; background: #e3e8d8; font-size: 19px; font-weight: 500; transition: background .2s, color .2s; }
+.mt-circle-person > strong { font-size: 10px; font-weight: 550; }
+.mt-circle-person[aria-pressed='true'] > span { background: #427b54; color: #f5f5f0; border-color: #427b54; }
+.mt-circle-person:hover { translate: 0 -4px; }
+.mt-circle-person-0 { top: 2%; left: 23%; }
+.mt-circle-person-1 { top: 32%; right: 0; }
+.mt-circle-person-2 { bottom: 5%; left: 15%; }
+.mt-circle-person-1 > span { background: #e9e5d3; }
+.mt-circle-add { position: absolute; bottom: 12%; right: 15%; width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #b9c5ae; border-radius: 50%; background: var(--mt-paper); }
+.mt-circle-add:hover { background: var(--circle-surface); }
+.mt-circle-satellite { position: absolute; top: 16%; right: 14%; width: 9px; height: 9px; border-radius: 50%; background: #9eb781; box-shadow: 0 0 0 6px #9eb7811a; }
+.mt-circle-bottom { padding: 0 24px; }
+.mt-circle-bottom > div { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 10px; }
+.mt-circle-bottom strong { font-weight: 600; }
+.mt-circle-bottom > div > span:last-child { margin-left: 8px; color: #76816d; }
+.mt-circle-status-dot { width: 5px; height: 5px; background: #427b54; border-radius: 50%; }
+.mt-circle-bottom > p { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 15px; font-size: 9px; color: #76816d; }
+[data-theme='dark'] .mt-circle-scene { --circle-surface: #253b2c; --circle-ink: #d9e8c4; --circle-line: #b5d38d26; }
+[data-theme='dark'] .mt-circle-call { border-color: #637b50; }
+[data-theme='dark'] .mt-circle-call:hover { background: #304d34; }
+[data-theme='dark'] .mt-circle-call[aria-pressed='true'], [data-theme='dark'] .mt-circle-person[aria-pressed='true'] > span { background: #b5d38d; color: #19301e; }
+[data-theme='dark'] .mt-circle-person > span { background: #2d422c; border-color: #526746; }
+[data-theme='dark'] .mt-circle-person-1 > span { background: #3a3d29; }
+[data-theme='dark'] .mt-circle-caption, [data-theme='dark'] .mt-circle-top > span:last-child, [data-theme='dark'] .mt-circle-bottom > p, [data-theme='dark'] .mt-circle-bottom > div > span:last-child { color: #aab9a1; }
+@media (prefers-reduced-motion: no-preference) { .mt-circle-scene { animation: mt-arrive .8s ease-out both; } .mt-circle-satellite { animation: circle-breathe 4s ease-in-out infinite alternate; } .mt-circle-connected .mt-circle-orbit-inner { animation: circle-ring 1.5s ease-out; } }
+@keyframes circle-breathe { to { opacity: .4; scale: .65; } }
+@keyframes circle-ring { from { scale: .8; opacity: .2; } to { scale: 1; opacity: 1; } }
+@media (max-width: 1180px) { .mt-circle-canvas { height: 420px; } .mt-circle-call { width: 145px; height: 145px; } }
+@media (max-width: 900px) and (min-width: 681px) { .mt-circle-canvas { height: 360px; } .mt-circle-top { padding-inline: 10px; } .mt-circle-top > span:last-child { font-size: 9px; } .mt-circle-person > span { width: 44px; height: 44px; } .mt-circle-call { width: 120px; height: 120px; font-size: 11px; } .mt-circle-call svg { width: 33px; } .mt-circle-bottom { padding-inline: 0; } .mt-circle-bottom > div { font-size: 8px; gap: 5px; } .mt-circle-bottom > p { font-size: 8px; } }
+@media (max-width: 680px) { .mt-circle-scene { padding-top: 40px; padding-bottom: 35px; } .mt-circle-top { padding-inline: 4px; } .mt-circle-canvas { height: clamp(315px, 92vw, 460px); } .mt-circle-call { width: 145px; height: 145px; } .mt-circle-person > span { width: 48px; height: 48px; } .mt-circle-person-0 { top: 0; } .mt-circle-person-2 { bottom: 0; } .mt-circle-bottom { padding-inline: 0; } }
+@media (max-width: 370px) { .mt-circle-top > span:last-child { font-size: 9px; } .mt-circle-call { width: 128px; height: 128px; } .mt-circle-call svg { width: 34px; } .mt-circle-bottom > p { font-size: 8px; } }
+.mt-circle-connection { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; pointer-events: none; }
+.mt-circle-connection path { stroke: #6a8953; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.mt-circle-call { box-shadow: 0 0 0 20px #427b5405; background: #e4ebd8; }
+.mt-circle-call[aria-pressed='true'] { box-shadow: 0 0 0 20px #427b5409; }
+.mt-circle-top > span:first-child { font-size: 24px; }
+.mt-circle-top > span:last-child { font-size: 12px; }
+.mt-circle-person-name { font-size: 16px; font-weight: 550; }
+.mt-circle-person > strong { font-size: 12px; }
+.mt-circle-caption { font-size: 12px; }
+.mt-circle-bottom > div { font-size: 11px; }
+.mt-circle-bottom > p { font-size: 10px; }
+[data-theme='dark'] .mt-circle-scene { --circle-surface: #25342b; --circle-ink: #eceee7; --circle-line: #eceee71c; }
+[data-theme='dark'] .mt-circle-call { background: #25342b; border-color: #56754b; }
+[data-theme='dark'] .mt-circle-call[aria-pressed='true'], [data-theme='dark'] .mt-circle-person[aria-pressed='true'] > span { background: #abc997; color: #17261b; border-color: #abc997; }
+[data-theme='dark'] .mt-circle-connection path { stroke: #bd9272; }
+[data-theme='dark'] .mt-circle-person-1 > span { background: #352c25; border-color: #77604e; color: #d7b69b; }
+[data-theme='dark'] .mt-circle-top > span:last-child svg { color: #bd9272; }
+@media (prefers-reduced-motion: no-preference) { .mt-circle-connection path { stroke-dasharray: 300; stroke-dashoffset: 0; animation: circle-connect .5s ease-out both; } }
+@keyframes circle-connect { from { stroke-dashoffset: 300; } to { stroke-dashoffset: 0; } }
+@media (max-width: 900px) and (min-width: 681px) { .mt-circle-top > span:last-child { font-size: 10px; } .mt-circle-person-name { font-size: 14px; } .mt-circle-bottom > div, .mt-circle-bottom > p { font-size: 9px; } }
+@media (max-width: 370px) { .mt-circle-top > span:last-child { font-size: 10px; } .mt-circle-bottom > div, .mt-circle-bottom > p { font-size: 9px; } }

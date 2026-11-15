@@ -92,9 +92,11 @@ export default function CallAccessStatus() {
   const { allowance, loading, error, now, refresh } = useCallAccess();
   const minutes = allowance?.refreshAt ? Math.max(1, Math.ceil((allowance.refreshAt - now) / 60_000)) : 0;
   const wait = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
+  const bonus = allowance?.bonusCalls ?? 0;
+  const dailyRemaining = Math.max(0, (allowance?.remaining ?? 0) - bonus);
   return <div className="call-access" aria-label="Daily call access">
     <ShieldCheck size={21} />
-    <div><strong role="status">{loading ? 'Checking call access…' : allowance ? `${allowance.remaining} of ${allowance.limit} call uses available` : 'Call access unavailable'}</strong><p>{allowance?.refreshAt ? `Next refresh in ${wait}. ` : ''}Two uses every 24 hours. Opening the dialer uses one.</p>{error && <p className="form-error" role="alert">{error}</p>}</div>
+    <div><strong role="status">{loading ? 'Checking call access…' : allowance ? `${dailyRemaining} of ${allowance.limit} call uses available${bonus > 0 ? ` · ${bonus} additional ${bonus === 1 ? 'use' : 'uses'}` : ''}` : 'Call access unavailable'}</strong><p>{allowance?.refreshAt ? `Next refresh in ${wait}. ` : ''}Two uses every 24 hours. Opening the dialer uses one.{bonus > 0 ? ' Additional uses are available after your daily uses.' : ''}</p>{error && <p className="form-error" role="alert">{error}</p>}</div>
     {error && <button className="icon-button" aria-label="Retry call access" disabled={loading} onClick={() => void refresh()}><RefreshCw size={19} /></button>}
   </div>;
 }

@@ -12,13 +12,13 @@ function namedEntry(nativeBuild: boolean): Plugin {
     name: 'monotap-named-entry',
     configureServer(server) {
       server.middlewares.use((request, _response, next) => {
-        if (request.url?.split('?')[0] === '/') request.url = `/monotapmain.html${request.url.slice(1)}`;
+        if (['/', '/admin', '/admin/'].includes(request.url?.split('?')[0] ?? '')) request.url = `/monotapmain.html${request.url?.includes('?') ? request.url.slice(request.url.indexOf('?')) : ''}`;
         next();
       });
     },
     configurePreviewServer(server) {
       server.middlewares.use((request, _response, next) => {
-        if (request.url?.split('?')[0] === '/') request.url = `/monotapmain.html${request.url.slice(1)}`;
+        if (['/', '/admin', '/admin/'].includes(request.url?.split('?')[0] ?? '')) request.url = `/monotapmain.html${request.url?.includes('?') ? request.url.slice(request.url.indexOf('?')) : ''}`;
         next();
       });
     },

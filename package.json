@@ -1,6 +1,6 @@
 {
   "name": "monotap",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run src",
     "test:auth": "vitest run --config worker/vitest.config.ts",
-    "test:auth-scripts": "vitest run scripts/auth.test.ts",
+    "test:auth-scripts": "vitest run scripts",
     "types:worker": "wrangler types",
     "typecheck:worker": "tsc -p tsconfig.worker.json",
     "auth:provision": "node scripts/auth-provision.mjs",

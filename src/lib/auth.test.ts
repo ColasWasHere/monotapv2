@@ -192,6 +192,31 @@ describe('native authentication storage', () => {
 });
 
 describe('web authentication', () => {
+  it('uses the authenticated cookie for protected admin tools and preserves role data', async () => {
+    storage.native = false;
+    const admin = { ...session, user: { ...session.user, role: 'admin', username: 'davie', isTest: false } };
+    fetchMock.mockResolvedValueOnce(response(admin))
+      .mockResolvedValueOnce(response({ users: [] }))
+      .mockResolvedValueOnce(response({ ok: true, bonusCalls: 4 }));
+    const auth = await import('./auth');
+    expect((await auth.getSession())?.user.role).toBe('admin');
+    await auth.getAdminUsers('a+b & name');
+    await auth.grantCalls('user-2', 4, 'School support');
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/users?q=a%2Bb%20%26%20name');
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/admin/call-grants');
+    expect(fetchMock.mock.calls[2][1]?.credentials).toBe('include');
+    expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({ userId: 'user-2', amount: 4, reason: 'School support' });
+    expect(storage.read).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a server denial from admin endpoints without accepting a role override', async () => {
+    storage.native = false;
+    fetchMock.mockResolvedValue(response({ error: 'Admin access required.' }, 403));
+    const auth = await import('./auth');
+    await expect(auth.getAdminDashboard()).rejects.toMatchObject({ status: 403 });
+    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({});
+  });
+
   it('uses cookies without accessing native storage', async () => {
     storage.native = false;
     fetchMock.mockResolvedValueOnce(response(session))

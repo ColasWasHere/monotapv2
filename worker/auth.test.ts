@@ -46,7 +46,7 @@ beforeAll(async () => {
   mf = createRuntime(); db = await mf.getD1Database('AUTH_DB');
   await migrate(db);
 });
-beforeEach(async () => { await db.batch(['auth_sessions', 'auth_challenges', 'auth_call_uses', 'auth_call_access', 'auth_users', 'auth_rate_limits'].map(table => db.prepare(`DELETE FROM ${table}`))); });
+beforeEach(async () => { await db.batch(['auth_admin_audit', 'auth_call_bonus', 'auth_sessions', 'auth_challenges', 'auth_call_uses', 'auth_call_access', 'auth_users', 'auth_rate_limits'].map(table => db.prepare(`DELETE FROM ${table}`))); });
 afterAll(async () => { await mf?.dispose(); });
 
 describe('legacy website redirect', () => {
@@ -215,5 +215,109 @@ describe('two rolling daily calls', () => {
       await migrate(database, ['0004_two_daily_calls.sql']);
       expect(await database.prepare('SELECT user_id,used_at FROM auth_call_uses').first()).toEqual({ user_id: 'legacy-user', used_at: usedAt });
     } finally { await runtime.dispose(); }
+  });
+});
+
+describe('unique account names and administrator authorization', () => {
+  async function adminRequest(path: string, headers: Record<string, string>, data?: unknown) {
+    return mf.dispatchFetch(`${origin}/api/admin/${path}`, { method: data === undefined ? 'GET' : 'POST', headers: { Origin: origin, ...headers, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
+  }
+  async function adminAccount() {
+    const response = await post('signup', { email: 'monotap.admin', name: 'Monotap Administrator', password });
+    const payload = await response.json();
+    await db.prepare("UPDATE auth_users SET role='admin' WHERE id=?1").bind(payload.user.id).run();
+    return { id: payload.user.id as string, headers: webHeaders(response) };
+  }
+  it('preserves legacy users and call records while disambiguating existing duplicate names', async () => {
+    const runtime = createRuntime();
+    try {
+      const database = await runtime.getD1Database('AUTH_DB');
+      await migrate(database, ['0001_auth.sql', '0002_password_revocation.sql', '0003_call_access.sql', '0004_two_daily_calls.sql']);
+      for (const [id, address, name] of [['first', `first@${domain}`, 'Student'], ['second', `second@${domain}`, ' student ']]) {
+        await database.prepare('INSERT INTO auth_users(id,email,name,password_hash,password_salt,created_at) VALUES(?1,?2,?3,?4,?5,?6)').bind(id, address, name, 'a'.repeat(64), 'b'.repeat(32), 1).run();
+      }
+      await database.prepare("INSERT INTO auth_call_uses(id,user_id,used_at) VALUES('saved-use','first',42)").run();
+      await migrate(database, ['0005_unique_accounts_admin.sql']);
+      const users = (await database.prepare('SELECT id,name,name_key,username,role,is_test FROM auth_users ORDER BY id').all()).results;
+      expect(users).toHaveLength(2);
+      expect(users[0]).toMatchObject({ id: 'first', name: 'Student', name_key: 'student', username: 'first', role: 'user', is_test: 0 });
+      expect(users[1]).toMatchObject({ id: 'second', name: 'student [second]', username: 'second', role: 'user', is_test: 0 });
+      expect(await database.prepare("SELECT user_id,used_at,source FROM auth_call_uses WHERE id='saved-use'").first()).toEqual({ user_id: 'first', used_at: 42, source: 'daily' });
+    } finally { await runtime.dispose(); }
+  });
+  it('normalizes Unicode, case, and whitespace before enforcing a race-safe unique name', async () => {
+    const results = await Promise.all([
+      post('signup', { email: 'person.one', name: ' Ａｌｉｃｅ  Ｓｍｉｔｈ ', password }),
+      post('signup', { email: 'person.two', name: 'alice smith', password }),
+      post('signup', { email: 'person.three', name: 'ALICE   SMITH', password }),
+    ]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409, 409]);
+    expect(await count('auth_users')).toBe(1);
+    expect(await count('auth_sessions')).toBe(1);
+    expect(await db.prepare('SELECT name_key,role,is_test FROM auth_users').first()).toEqual({ name_key: 'alice smith', role: 'user', is_test: 0 });
+  });
+  it('ignores forged roles and test markers at signup and blocks ordinary accounts on every admin endpoint', async () => {
+    const response = await post('signup', { email, name: 'Normal Person', password, role: 'admin', isTest: true });
+    expect(await response.clone().json()).toMatchObject({ user: { username: 'valencia.447728', role: 'user', isTest: false } });
+    const headers = webHeaders(response);
+    for (const path of ['dashboard', 'users?q=']) {
+      expect((await adminRequest(path, {})).status).toBe(401);
+      expect((await adminRequest(path, headers)).status).toBe(403);
+    }
+    for (const path of ['call-grants', 'sessions/revoke']) expect((await adminRequest(path, headers, { userId: 'invented', amount: 2, reason: 'Support request' })).status).toBe(403);
+    expect(await db.prepare('SELECT count(*) AS count FROM auth_admin_audit').first('count')).toBe(0);
+  });
+  it('rechecks role changes and expired native administrator sessions', async () => {
+    const admin = await adminAccount();
+    const login = await post('login', { email: 'monotap.admin', password, client: 'native' }, { Origin: 'capacitor://localhost' });
+    const nativeHeaders = { Origin: 'capacitor://localhost', Authorization: `Bearer ${(await login.json()).token}` };
+    expect((await adminRequest('dashboard', nativeHeaders)).status).toBe(200);
+    await db.prepare("UPDATE auth_users SET role='user' WHERE id=?1").bind(admin.id).run();
+    expect((await adminRequest('dashboard', admin.headers)).status).toBe(403);
+    expect((await adminRequest('call-grants', nativeHeaders, { userId: admin.id, amount: 1, reason: 'Support request' })).status).toBe(403);
+    await db.prepare('UPDATE auth_sessions SET expires_at=0').run();
+    expect((await adminRequest('dashboard', nativeHeaders)).status).toBe(401);
+  });
+  it('grants extra uses atomically, audits the grant, and shares extras across concurrent clients', async () => {
+    const admin = await adminAccount();
+    const student = await signup();
+    await db.prepare('UPDATE auth_users SET is_test=1 WHERE id=?1').bind(student.payload.user.id).run();
+    const grant = await adminRequest('call-grants', admin.headers, { userId: student.payload.user.id, amount: 3, reason: 'Student support request' });
+    expect(grant.status).toBe(200);
+    expect(await grant.json()).toEqual({ ok: true, bonusCalls: 3 });
+    const cookie = webHeaders(student.response);
+    const nativeLogin = await post('login', { email, password, client: 'native' }, { Origin: 'https://localhost' });
+    const nativeHeaders = { Origin: 'https://localhost', Authorization: `Bearer ${(await nativeLogin.json()).token}` };
+    expect(await (await allowance(cookie)).json()).toMatchObject({ remaining: 5, limit: 2, bonusCalls: 3 });
+    const results = await Promise.all(Array.from({ length: 9 }, (_, i) => post('call-access/consume', {}, i % 2 ? cookie : nativeHeaders)));
+    expect(results.filter(r => r.status === 200)).toHaveLength(5);
+    expect(results.filter(r => r.status === 429)).toHaveLength(4);
+    expect(await db.prepare('SELECT remaining FROM auth_call_bonus').first('remaining')).toBe(0);
+    expect(await db.prepare("SELECT count(*) FROM auth_call_uses WHERE source='daily'").first('count(*)')).toBe(2);
+    const dashboard = await (await adminRequest('dashboard', admin.headers)).json();
+    expect(dashboard.stats).toMatchObject({ accounts: 2, admins: 1, testAccounts: 1, callsToday: 5, bonusCalls: 0 });
+    expect(dashboard.recentActivity).toHaveLength(1);
+    expect(dashboard.recentActivity[0]).toMatchObject({ actorName: 'Monotap Administrator', targetName: 'Test Student', action: 'call-grant', amount: 3, reason: 'Student support request' });
+    const users = await (await adminRequest('users?q=valencia', admin.headers)).json();
+    expect(users.users).toHaveLength(1);
+    expect(users.users[0]).toMatchObject({ isTest: true, bonusCalls: 0, username: 'valencia.447728' });
+    expect(users.users[0]).not.toHaveProperty('password_hash');
+    expect((await (await adminRequest('users?q=%25', admin.headers)).json()).users).toHaveLength(0);
+  });
+  it('validates grants, prevents exceeding the bonus cap during races, and safely revokes only user sessions', async () => {
+    const admin = await adminAccount(); const student = await signup(); const userId = student.payload.user.id;
+    for (const amount of [0, -1, 101, 1.5, '3']) expect((await adminRequest('call-grants', admin.headers, { userId, amount, reason: 'Support request' })).status).toBe(400);
+    expect((await adminRequest('call-grants', admin.headers, { userId, amount: 1, reason: 'x' })).status).toBe(400);
+    expect((await adminRequest('call-grants', admin.headers, { userId: 'missing', amount: 1, reason: 'Support request' })).status).toBe(404);
+    await db.prepare('INSERT INTO auth_call_bonus(user_id,remaining) VALUES(?1,995)').bind(userId).run();
+    const grants = await Promise.all(Array.from({ length: 4 }, () => adminRequest('call-grants', admin.headers, { userId, amount: 3, reason: 'Support request' })));
+    expect(grants.filter(r => r.status === 200)).toHaveLength(1);
+    expect(grants.filter(r => r.status === 409)).toHaveLength(3);
+    expect(await db.prepare('SELECT remaining FROM auth_call_bonus').first('remaining')).toBe(998);
+    expect((await adminRequest('sessions/revoke', admin.headers, { userId: admin.id, reason: 'Support request' })).status).toBe(400);
+    const revoked = await adminRequest('sessions/revoke', admin.headers, { userId, reason: 'Student requested sign out' });
+    expect(await revoked.json()).toEqual({ ok: true, revoked: 1 });
+    expect((await allowance(webHeaders(student.response))).status).toBe(401);
+    expect((await adminRequest('dashboard', admin.headers)).status).toBe(200);
   });
 });

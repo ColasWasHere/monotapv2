@@ -6,18 +6,26 @@ The starting contact is **09670260645**, the personal safety number supplied for
 
 **Open the app:** <https://monotapv2.pages.dev>
 
-**Android APK:** [Download Monotap v2.0.1](https://monotapv2.pages.dev/downloads/monotap-android.apk)
+**Videos:** Separate local MP4 deliverables; see [video source and rendering](docs/VIDEOS.md).
 
-**Phone-front comparison:** [Open concept B](https://monotapv2.pages.dev/monotapmain?concept=signal)
+**Original logo:** [Download PNG](https://monotapv2.pages.dev/downloads/monotap-original-logo.png).
+
+**Android APK:** [Download Monotap v2.1.0](https://monotapv2.pages.dev/downloads/monotap-android.apk)
+
+**Admin page:** [Open admin tools](https://monotapv2.pages.dev/admin) (administrator account required).
+
+**Phone-front comparison:** [Open the previous preview](https://monotapv2.pages.dev/monotapmain?concept=signal)
 
 ## Features
 
 - Introductory website and first-use app walkthrough.
-- An interactive 3D phone preview with drag, touch, keyboard rotation, and motion that reverses as you scroll. A separate concept B keeps the official phone front available for comparison.
+- An interactive trusted-circle introduction with a call-button preview. The previous 3D phone preview remains available at the comparison URL.
 - An animated day/night toggle across the website, account, and app screens, with saved preference and reduced-motion support.
 - Selectable contact previews and a direct path to adding your trusted person.
 - Simple password signup and login using an `@ortigas-cainta.sti.edu.ph` email. Login accepts the short username, such as `valencia.447728`. No SMS or email code is required.
-- Two call accesses per rolling 24 hours, enforced for the account across devices. Each access refreshes 24 hours after use.
+- Unique account names and school usernames enforced in D1, including simultaneous signup attempts and normalized spelling/case.
+- Two call accesses per rolling 24 hours, enforced for the account across devices. Each access refreshes 24 hours after use. Administrators can grant additional uses shared across the account’s devices.
+- A protected admin dashboard with account search, call grants, session revocation, and an activity log. Server-side roles authorize every admin request; normal accounts cannot access admin data.
 - Dashboard with a primary call action and custom emergency contacts.
 - Selected-contact import where the browser or native device supports it, with manual entry available everywhere.
 - Local contact settings and an installable web app. Cached screens work offline; login and call allowance checks require internet access.
@@ -69,7 +77,7 @@ The source repository is [ColasWasHere/monotapv2](https://github.com/ColasWasHer
 
 ## Privacy and dependency review
 
-There is no server-side contact database, analytics, or contact upload. D1 stores school email, name, salted password hashes, hashed sessions, rate limits, and call access timestamps. Signup restricts the email domain without checking mailbox ownership. The native contact pickers share only the selected contact; a broad address-book permission is not required. Browser storage is local and can be removed by clearing site data; it is not encrypted backup storage.
+There is no server-side contact database, analytics, or contact upload. D1 stores school email, unique username and normalized account name, server-controlled roles and test-account status, salted password hashes, hashed sessions, rate limits, call access timestamps, additional-call balances, and admin audit records. Signup restricts the email domain without checking mailbox ownership. The native contact pickers share only the selected contact; a broad address-book permission is not required. Browser storage is local and can be removed by clearing site data; it is not encrypted backup storage.
 
 Telephone numbers and saved contact settings are validated before use. Cloudflare static responses use a restrictive content security policy, prevent framing, and disable unused device permissions. These controls complement application validation and device testing; they do not provide phone service or emergency dispatch.
 

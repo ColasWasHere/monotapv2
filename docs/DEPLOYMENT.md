@@ -50,7 +50,7 @@ Install with adb install -r to preserve app data. Do not uninstall or clear app 
 
 ## Publish
 
-Authenticate Wrangler to the intended Cloudflare account and configure AUTH_SECRET on the existing monotapv2 Pages project. The local .dev.vars file is ignored and is not deployed as source. Migrations live in migrations/; apply through 0004_two_daily_calls.sql. The fourth migration preserves usage from the previous one-call allowance.
+Authenticate Wrangler to the intended Cloudflare account and configure AUTH_SECRET on the existing monotapv2 Pages project. The local .dev.vars file is ignored and is not deployed as source. Migrations live in migrations/; apply through 0005_unique_accounts_admin.sql. Follow [administrator migration and provisioning](ADMIN.md) for legacy-name normalization before and after migration 0005. The fourth migration preserves usage from the previous one-call allowance.
 
     npx wrangler login
     npx wrangler whoami
@@ -82,3 +82,17 @@ Live checks passed real web and short-username native login, secure sessions, in
 Live desktop and mobile Chromium checks passed the official and comparison phone fronts, saved day/night preference, contact previews, reversed scroll motion, reduced motion, and layout. The canonical comparison URL `/monotapmain?concept=signal` serves revalidating HTML. Expected signed-out `/api/auth/session` requests return HTTP 401; no framework overlays or runtime errors occurred.
 
 The local delivery folder is `artifacts/monotapv2-release`, with the APK, checksum, delivery notes, and the requested test-account details. It is ignored by Git. The app source is published to the private `ColasWasHere/monotapv2` repository. GitHub's saved OAuth login needs the `workflow` scope to publish the two Actions files; those files remain in the local checkout pending that authorization, and CI has not run yet.
+
+## Verified release: 15 November 2026
+
+Version 2.1.0 is published at https://monotapv2.pages.dev (Pages deployment `8c6b7b6c`). The legacy Workers endpoint was updated to version `69a74685-f129-4ea0-8b8a-a8c2c08e57cc` and retains its redirect to Pages. A D1 export was saved privately at `artifacts/auth-backup-20261115-before-admin.sql`; migration 0005 then applied successfully. All three existing accounts retained their ids, passwords, and call balances. No legacy display names needed changing.
+
+The release adds unique canonical account names and school usernames, server-authorized administrator tools, audited bonus call allowances and session revocation, the contact-circle website preview, the original monogram, and charcoal/sage/copper dark styling. Admin username `monotap.owner` and ordinary test username `monotap.qa` were created with distinct generated passwords saved only in ignored `.wrangler/admin-v21-accounts.json`. Existing accounts were not promoted or overwritten. Videos remain separate local deliverables; [subscription proposals](SUBSCRIPTIONS.md) do not activate billing.
+
+The client suite, worker integration checks, 108 authentication-script checks, and all 34 browser checks passed. The final color/contact-circle/mobile subset also passed after the privacy contrast repair. Production dependency audit, worker typecheck, both web/native builds, signed Android release lint, Workers dry-run, and Pages Functions compilation passed. Live `node scripts/check-release.mjs .wrangler/admin-v21-accounts.json` passed secure web/native login, duplicate-account rejection, denied normal-user admin reads/writes, audited call grants shared across devices, test-session revocation, the admin route, and matching published APK/PNG checksums. It granted one unused test call access; no call was placed or consumed.
+
+The final APK is version 2.1.0/code 4, SHA-256 `7a402f6ba48c069e8f8f153b59faf29d532e409a754681f682ca4a51458a2e01`. It installed successfully with `adb install -r` on the Samsung SM-A025F, preserving its original installation date, saved primary contact, signed-in dashboard, and two available daily calls. Read-only device inspection found no Monotap crashes or uncaught errors. Android and iOS projects contain the same final web assets; native iOS compilation remains a macOS/Xcode step.
+
+Live in-app browser validation confirmed the redesigned contact circle, persisted dark theme, copper selection line, and absence of video elements. The existing browser service worker correctly offered **Update** and loaded the new version after it was selected. An already installed web app may show this update button before its new interface appears. Desktop and 320/390px layouts were visually checked, including the repaired privacy ledger.
+
+Source publication uses a clean checkout of canonical `v2/main` and only this release's changes so the existing local workflow commit remains preserved. The workflows' separate GitHub authorization requirement remains unchanged.
