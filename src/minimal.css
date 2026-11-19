@@ -1,0 +1,53 @@
+:root :is(.button, .contact-row, .manage-contact, .settings-section, .onboarding-contact, .auth-card, .call-panel, .add-contact-row, .modal) { border-radius: 6px; box-shadow: none; }
+:root :is(.app-sidebar nav a, .contact-call, .primary-tag, .main-call) { border-radius: 4px; }
+:root .welcome-symbol { border-radius: 6px; transform: none; }
+:root .call-panel-ring { display: none; }
+:root .mobile-app-nav { backdrop-filter: none; }
+:root .modal::backdrop { backdrop-filter: none; background: #00000080; }
+:root .mt-ledger-row > span:first-child { border-radius: 4px; }
+.mt-reveal { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mt-circle-scene { animation: mt-arrive .65s .1s ease-out both; }
+  .mt-hero h1 > span { animation: mt-line-in .65s cubic-bezier(.22,1,.36,1) both; translate: 0 calc(var(--hero-scroll, 0) * -24px); }
+  .mt-hero h1 > span:nth-child(2) { animation-delay: .09s; translate: 0 calc(var(--hero-scroll, 0) * -34px); }
+  .mt-hero h1 > span:nth-child(3) { animation-delay: .18s; translate: 0 calc(var(--hero-scroll, 0) * -44px); }
+  .mt-hero h1 > .mt-tap-line { animation: none; opacity: 1; transform: none; clip-path: none; }
+  .mt-type-copy { animation: mt-type-reveal .9s .15s linear both; }
+  .mt-tap-line::after { content: ''; position: absolute; top: .15em; width: 2px; height: .78em; background: var(--mt-green); animation: mt-single-cursor 2.25s .15s linear both; }
+  .mt-circle-person { transition: transform .2s ease, color .2s ease; }
+  .mt-circle-call { transition: transform .2s ease, background .2s ease; }
+  .mt-circle-call:active { transform: translateY(1px); }
+  .mt-circle-person-name, .mt-tier-count > strong { animation: mt-contact-in .25s ease-out both; }
+  .mt-circle-connected .mt-circle-call svg path { stroke-dasharray: 40; animation: mt-check-in .3s ease-out both; }
+  .mt-reveal { opacity: 0; transform: translateY(14px); transition: opacity .45s ease, transform .45s ease; }
+  .mt-reveal.mt-visible { opacity: 1; transform: translateY(0); }
+  .mt-reveal h2 > span { display: inline-block; clip-path: inset(0 0 100%); transform: translateY(18px); transition: clip-path .65s cubic-bezier(.22,1,.36,1), transform .65s cubic-bezier(.22,1,.36,1); }
+  .mt-reveal h2 > span:last-child { transition-delay: .12s; }
+  .mt-reveal.mt-visible h2 > span { clip-path: inset(-.1em -.05em); transform: translateY(0); }
+  .mt-process-rows > article, .mt-ledger-row { opacity: 0; transform: translateY(12px); transition: opacity .5s ease, transform .5s cubic-bezier(.22,1,.36,1); }
+  .mt-process-rows > article:nth-child(2) { transition-delay: .08s; }
+  .mt-process-rows > article:nth-child(3) { transition-delay: .16s; }
+  .mt-ledger-row:nth-of-type(4) { transition-delay: .12s; }
+  .mt-visible .mt-ledger-row, .mt-process-rows.mt-visible > article { opacity: 1; transform: translateY(0); }
+  @keyframes mt-arrive { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+  @keyframes mt-line-in { from { opacity: 0; clip-path: inset(0 0 100%); transform: translateY(30%); } to { opacity: 1; clip-path: inset(-.1em -.05em); transform: translateY(0); } }
+  @keyframes mt-type-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  @keyframes mt-single-cursor { 0% { left: 0; opacity: 1; } 40% { left: 100%; opacity: 1; } 48% { left: 100%; opacity: 0; } 56% { left: 100%; opacity: 1; } 64% { left: 100%; opacity: 0; } 72% { left: 100%; opacity: 1; } 80%, 100% { left: 100%; opacity: 0; } }
+  @keyframes mt-contact-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes mt-check-in { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mt-circle-person:hover { transform: translateY(-2px); }
+  .mt-circle-call:hover { transform: translateY(-2px); }
+  .mt-circle-call:active { transform: none; }
+  .mt-primary > span { transition: translate .2s ease; }
+  .mt-primary:hover > span { translate: 2px -2px; }
+  .mt-person-tile { transition: translate .2s ease; }
+  .mt-person-tile:hover { translate: 0 -3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mt-landing *, .mt-landing *::before, .mt-landing *::after { transition: none !important; animation: none !important; }
+  .mt-type-copy { clip-path: none; animation: none; }
+  .mt-tap-line::after { content: none; }
+  .mt-reveal, .mt-reveal h2 > span { opacity: 1; transform: none; clip-path: none; }
+}

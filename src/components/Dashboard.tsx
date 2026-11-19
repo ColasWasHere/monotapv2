@@ -1,4 +1,4 @@
-import { ArrowUpRight, Plus, ShieldCheck, ArrowRight, UsersRound } from 'lucide-react';
+import { ArrowUpRight, Plus, ArrowRight } from 'lucide-react';
 import type { Contact } from '../lib/contacts';
 import { formatPhone } from '../lib/contacts';
 import CallLink from './CallLink';
@@ -23,9 +23,7 @@ export default function Dashboard({
     <main className="app-main">
       <div className="app-page-heading">
         <div>
-          <p className="eyebrow">YOUR LITTLE SAFETY NET</p>
           <h1>You're one tap away.</h1>
-          <p>Keep your trusted person close.</p>
         </div>
         <span className="local-label">
           <span className="little-dot" />
@@ -49,15 +47,10 @@ export default function Dashboard({
         <div className="call-panel-ring" aria-hidden="true" />
       </section>
       <CallAccessStatus />
-      <div className="dashboard-note">
-        <ShieldCheck size={20} />
-        <p>Take a breath. Your people are within reach.</p>
-      </div>
       <section className="dashboard-contacts">
         <div className="list-heading">
           <div>
             <h2>Your circle</h2>
-            <p>A few familiar people, always close by.</p>
           </div>
           <a href="#/app/contacts" className="text-link">View all <ArrowRight size={18} /></a>
         </div>
@@ -78,13 +71,6 @@ export default function Dashboard({
           <span><Plus size={20} /></span> Add a trusted contact
         </button>
       </section>
-      <div className="dashboard-bottom">
-        <UsersRound size={22} />
-        <div>
-          <strong>Made for your everyday.</strong>
-          <p>Your school account, your trusted circle. Contact numbers stay on this device.</p>
-        </div>
-      </div>
       <p className="emergency-note">Monotap calls a trusted contact. For immediate danger, call your local emergency services.</p>
     </main>
   );

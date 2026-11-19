@@ -1,31 +1,31 @@
 # Monotap
 
-A student emergency-contact app with an interactive introduction, a responsive dashboard, and one-tap access to a trusted person's number. A school account is required. Contact names, numbers, and preferences stay on the device; account credentials and call allowances are stored in Cloudflare D1.
+A student emergency-contact app with a minimal introduction, a responsive dashboard, and one-tap access to a trusted person's number. Sign in with an STI Ortigas–Cainta school account or Gmail. Contact names, numbers, and preferences stay on the device; accounts, call allowances, and call-location reports are stored in Cloudflare D1.
 
 The starting contact is **09670260645**, the personal safety number supplied for this project. Choose your own primary contact in the app. Tapping Call opens the device's telephone handler; the operating system may ask you to confirm the call.
 
 **Open the app:** <https://monotapv2.pages.dev>
 
-**Videos:** Separate local MP4 deliverables; see [video source and rendering](docs/VIDEOS.md).
+**Videos:** The website has a tutorial button for the walkthrough. The motion advertisement remains a separate MP4; see [video source and rendering](docs/VIDEOS.md).
 
 **Original logo:** [Download PNG](https://monotapv2.pages.dev/downloads/monotap-original-logo.png).
 
-**Android APK:** [Download Monotap v2.1.0](https://monotapv2.pages.dev/downloads/monotap-android.apk)
+**Android APK:** [Download the published Monotap APK](https://monotapv2.pages.dev/downloads/monotap-android.apk)
 
-**Admin page:** [Open admin tools](https://monotapv2.pages.dev/admin) (administrator account required).
-
-**Phone-front comparison:** [Open the previous preview](https://monotapv2.pages.dev/monotapmain?concept=signal)
+**Admin and monitoring page:** [Open staff tools](https://monotapv2.pages.dev/admin) (administrator or monitoring account required).
 
 ## Features
 
 - Introductory website and first-use app walkthrough.
-- An interactive trusted-circle introduction with a call-button preview. The previous 3D phone preview remains available at the comparison URL.
-- An animated day/night toggle across the website, account, and app screens, with saved preference and reduced-motion support.
+- A minimal contact introduction with a call-button preview and scroll-linked text animations.
+- Automatic day/night styling with a saved manual override, reduced-motion support, and red/black, STI blue/yellow, and monochrome palettes. Pro and Ultra unlock the extra palettes.
 - Selectable contact previews and a direct path to adding your trusted person.
-- Simple password signup and login using an `@ortigas-cainta.sti.edu.ph` email. Login accepts the short username, such as `valencia.447728`. No SMS or email code is required.
+- Student signup with account name, grade/year, section, and an `@ortigas-cainta.sti.edu.ph` email or Gmail. Login accepts a short school username, such as `valencia.447728`.
+- Email verification for signup and password login when the Gmail sender is configured, plus optional email-code login. Codes expire after ten minutes and can only be used once. Without sender credentials, the existing password flow remains available; provisioned demonstration accounts use passwords directly.
 - Unique account names and school usernames enforced in D1, including simultaneous signup attempts and normalized spelling/case.
-- Two call accesses per rolling 24 hours, enforced for the account across devices. Each access refreshes 24 hours after use. Administrators can grant additional uses shared across the account’s devices.
-- A protected admin dashboard with account search, call grants, session revocation, and an activity log. Server-side roles authorize every admin request; normal accounts cannot access admin data.
+- Free, Pro, and Ultra allow 2, 10, and 30 call accesses per rolling 24 hours, enforced across devices. Each access refreshes 24 hours after use. The showcase account has unlimited uses. Administrators can grant additional uses by account email and set account tiers; payment checkout is not enabled.
+- A protected staff dashboard with account search, location reports, sanitized database sections, and an activity log. Monitoring accounts have read access; administrators can grant calls, change tiers, and revoke user sessions. Server-side roles authorize every request.
+- Each successful dialer-opening request records the account, time, network IP, and available network area. Coordinates and accuracy are included when the user permits location access. Declining location still permits calling.
 - Dashboard with a primary call action and custom emergency contacts.
 - Selected-contact import where the browser or native device supports it, with manual entry available everywhere.
 - Local contact settings and an installable web app. Cached screens work offline; login and call allowance checks require internet access.
@@ -77,7 +77,9 @@ The source repository is [ColasWasHere/monotapv2](https://github.com/ColasWasHer
 
 ## Privacy and dependency review
 
-There is no server-side contact database, analytics, or contact upload. D1 stores school email, unique username and normalized account name, server-controlled roles and test-account status, salted password hashes, hashed sessions, rate limits, call access timestamps, additional-call balances, and admin audit records. Signup restricts the email domain without checking mailbox ownership. The native contact pickers share only the selected contact; a broad address-book permission is not required. Browser storage is local and can be removed by clearing site data; it is not encrypted backup storage.
+There is no server-side contact database, analytics, or contact upload. D1 stores account email, unique username and normalized account name, grade/year and section, server-controlled roles and tiers, salted password hashes, hashed sessions and verification codes, rate limits, call access timestamps, additional-call balances, and staff audit records. Call reports contain network IP and available approximate area, plus coordinates and accuracy only with location permission. Reports are retained for up to 30 days and read by monitoring and administrator accounts. Operational database views exclude credential hashes and session tokens.
+
+Mailbox ownership is checked when email verification is enabled. The native contact pickers share only the selected contact; a broad address-book permission is not required. Location is requested while opening the dialer, with no background location permission. Browser storage is local and can be removed by clearing site data; it is not encrypted backup storage.
 
 Telephone numbers and saved contact settings are validated before use. Cloudflare static responses use a restrictive content security policy, prevent framing, and disable unused device permissions. These controls complement application validation and device testing; they do not provide phone service or emergency dispatch.
 

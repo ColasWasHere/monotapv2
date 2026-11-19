@@ -482,6 +482,29 @@ describe('auth provisioning', () => {
     expect(run.mock.calls[0][0].slice(0, 3)).toEqual(['d1', 'migrations', 'apply']);
   });
 
+  it('reuses the configured sender variable and uploads only the three credential secrets', async () => {
+    const config = { ...testConfig, vars: { GMAIL_SENDER }, d1_databases: [{ ...testConfig.d1_databases[0], database_id: databaseId }] };
+    const root = await provisionFixture(config);
+    const run = vi.fn().mockResolvedValue(undefined);
+    const log = vi.fn();
+    await provision(parseProvisionArgs(['--apply', '--secrets', '.wrangler/gmail-secrets.json']), { root, run, log });
+    const { GMAIL_SENDER: _sender, ...credentials } = testSecrets;
+    expect(run.mock.calls).toEqual([
+      [['secret', 'bulk', '--name', 'monotap-fixture', '--config', join(root, 'wrangler.jsonc')], { root, input: JSON.stringify(credentials) }],
+    ]);
+    expect(JSON.parse(await readFile(join(root, '.wrangler', 'gmail-secrets.json'), 'utf8'))).toEqual(testSecrets);
+    expect(log.mock.calls.flat().join('\n')).toContain(Object.keys(credentials).join(', '));
+    expect(log.mock.calls.flat().join('\n')).not.toContain(testSecrets.GMAIL_REFRESH_TOKEN);
+  });
+
+  it('rejects a conflicting configured sender before any remote action', async () => {
+    const config = { ...testConfig, vars: { GMAIL_SENDER: 'conflicting@example.test' } };
+    const root = await provisionFixture(config);
+    const run = vi.fn();
+    await expect(provision(parseProvisionArgs(['--apply', '--migrate', '--secrets', '.wrangler/gmail-secrets.json']), { root, run, log: vi.fn() })).rejects.toThrow('GMAIL_SENDER in Wrangler vars must match the private credential file.');
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('validates every secret before any selected remote action', async () => {
     const root = await provisionFixture(testConfig, { ...testSecrets, GMAIL_REFRESH_TOKEN: null });
     const run = vi.fn();

@@ -1,0 +1,23 @@
+.auth-progress { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0; margin: 26px 0 0; list-style: none; }
+.auth-progress li { display: flex; align-items: center; gap: 9px; padding-bottom: 14px; border-bottom: 2px solid var(--border); color: var(--muted); font-size: 11px; }
+.auth-progress li[aria-current='step'] { color: var(--leaf-dark); border-color: var(--leaf); }
+.auth-progress li > span { display: grid; place-items: center; flex-shrink: 0; width: 25px; height: 25px; border: 1px solid currentColor; border-radius: 50%; font-size: 11px; }
+.auth-methods { display: flex; margin-top: 24px; border-bottom: 1px solid var(--border); }
+.auth-methods button { min-height: 44px; padding: 12px 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.auth-methods button[aria-selected='true'] { color: var(--leaf-dark); border-bottom-color: var(--leaf); }
+.auth-methods button:focus-visible { outline: 2px solid var(--leaf); outline-offset: 3px; }
+.auth-availability { margin-top: 20px; font-size: 11px; line-height: 1.7; color: var(--muted); }
+.auth-student-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.auth-field select { width: 100%; min-width: 0; min-height: 50px; padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; }
+.auth-field input { border-radius: 6px; }
+.auth-field input::placeholder { text-overflow: ellipsis; }
+.auth-student-fields .field-hint { margin: 0; line-height: 1.6; font-weight: 400; }
+.auth-code-email { overflow-wrap: anywhere; font-weight: 600; }
+.auth-field .auth-code-input { text-align: center; letter-spacing: .35em; font-size: 25px; }
+.auth-field .auth-code-input::placeholder { font-size: 25px; letter-spacing: .35em; }
+.auth-code-message { margin-bottom: 16px; color: var(--leaf-dark); font-size: 12px; line-height: 1.8; }
+.auth-code-actions { display: flex; justify-content: space-between; gap: 16px; margin-top: 18px; }
+.auth-code-actions .text-link { padding: 4px 0; border: 0; min-height: 44px; background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.auth-code-actions .text-link:disabled { opacity: .6; cursor: default; }
+@media (max-width: 600px) { .auth-brand .theme-header-actions .text-link { font-size: 0; } }
+@media (max-width: 380px) { .auth-student-fields { grid-template-columns: 1fr; gap: 0; } .auth-methods button { padding-inline: 12px; } }

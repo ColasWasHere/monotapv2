@@ -6,13 +6,14 @@ $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $synth.SelectVoice('Microsoft Zira Desktop')
 $synth.Rate = 1
 $lines = @(
-  'Meet Monotap. Your people, within reach.',
-  'Create an account with a unique name, your school username, and a password.',
-  'Choose someone you trust. Enter their number and check that the details are correct.',
-  'Your dashboard keeps that person one tap away. Tap Call, then confirm in your phone''s dialer.',
-  'Add familiar people to your circle. Choose which contact should be your one tap contact.',
-  'Your account includes two call button uses every twenty four hours. Opening the dialer uses one.',
-  'Install the Android app or web app, and keep Monotap close.'
+  'Your person. One tap away.',
+  'Enter your student details. Check your inbox and enter the six digit code.',
+  'Save a name and phone number. Check the number before saving.',
+  'Allow location when calling. If unavailable, available network details are included.',
+  'Monotap opens your phone''s dialer. Confirm the actual call there.',
+  'Monitors review call locations. Administrators also manage access and call grants.',
+  'Compare Free, Pro, and Ultra. Eligible plans unlock themes. Your allowance appears in the app.',
+  'Install the Android app. Safari: Share, then Add to Home Screen.'
 )
 for ($index = 0; $index -lt $lines.Count; $index++) {
   $synth.SetOutputToWaveFile((Join-Path $mediaRoot "voice-$index.wav"))

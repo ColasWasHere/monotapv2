@@ -28,6 +28,7 @@ export default function App() {
   const auth = useAuth();
   const [hash, setHash] = useState(window.location.hash);
   const pendingAdmin = useRef(window.location.hash === '#/admin' || window.location.hash === '#/app/admin' || window.location.pathname.replace(/\/$/, '') === '/admin');
+  const pendingApp = useRef<string | null>(null);
   const [editor, setEditor] = useState<{ contact?: Contact; primary: boolean } | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
@@ -58,14 +59,20 @@ export default function App() {
   const authRoute = hash === '#/login' || hash === '#/signup';
   const authMode = hash === '#/signup' ? 'signup' : 'login';
   const authenticated = Boolean(auth.session && !auth.loading && !auth.error);
+  const monitoring = auth.session?.user.role === 'monitor';
+  const staff = monitoring || auth.session?.user.role === 'admin';
   const tab: AppTab = adminRoute ? 'admin' : hash === '#/app/contacts' ? 'contacts' : hash === '#/app/settings' ? 'settings' : 'dashboard';
   const screen = !inApp ? 'landing' : auth.loading || auth.error ? 'session' : !authenticated ? authMode : adminRoute ? 'admin' : !data.state.onboarded ? 'onboarding' : tab;
   useEffect(() => {
     if (!inApp || auth.loading || auth.error) return;
-    if (authenticated && authRoute) { window.location.hash = pendingAdmin.current ? '/admin' : '/app'; pendingAdmin.current = false; }
-    else if (!authenticated && !authRoute) { if (adminRoute) pendingAdmin.current = true; window.location.hash = '/login'; }
+    if (authenticated && authRoute) { window.location.hash = pendingAdmin.current || staff ? '/admin' : pendingApp.current ?? '/app'; pendingAdmin.current = false; }
+    else if (!authenticated && !authRoute) {
+      if (adminRoute) pendingAdmin.current = true;
+      pendingApp.current = hash === '#/app/contacts' || hash === '#/app/settings' ? hash.slice(1) : null;
+      window.location.hash = '/login';
+    }
     else if (authenticated && !authRoute) pendingAdmin.current = false;
-  }, [inApp, authenticated, auth.loading, auth.error, authRoute, adminRoute]);
+  }, [inApp, authenticated, auth.loading, auth.error, authRoute, adminRoute, staff, hash]);
   useEffect(() => {
     if (authenticated) return;
     setEditor(null); setConfirmation(null); setConfirmationError(''); setStatus('');
@@ -80,7 +87,7 @@ export default function App() {
       dashboard: 'Dashboard · Monotap',
       contacts: 'Trusted contacts · Monotap',
       settings: 'Settings · Monotap',
-      admin: 'Admin dashboard · Monotap'
+      admin: monitoring ? 'Monitoring dashboard · Monotap' : 'Admin dashboard · Monotap'
     };
     document.title = titles[screen];
     if (screen !== 'landing' || previousScreen.current !== null) {
@@ -94,7 +101,7 @@ export default function App() {
       }
     }
     previousScreen.current = screen;
-  }, [screen]);
+  }, [screen, monitoring]);
   useEffect(() => {
     if (inApp || hash.length < 2) return;
     const section = document.getElementById(hash.slice(1));
@@ -111,7 +118,7 @@ export default function App() {
     if (!confirmation) return;
     const result = confirmation === 'reset' ? data.reset() : data.removeContact(confirmation.id);
     if (!result.ok) { setConfirmationError(result.error); return; }
-    if (confirmation === 'reset') { setStatus(''); window.location.hash = '/app'; }
+    if (confirmation === 'reset') { pendingApp.current = null; setStatus(''); window.location.hash = '/app'; }
     else setStatus('Contact removed.');
     closeConfirmation();
   }
@@ -125,6 +132,7 @@ export default function App() {
     setLoggingOut(true); setLogoutError('');
     try {
       await auth.signOut();
+      pendingApp.current = null;
       setEditor(null); closeConfirmation(); setStatus('');
       window.location.hash = '/login';
     } catch (failure) {
@@ -132,7 +140,7 @@ export default function App() {
     } finally { setLoggingOut(false); }
   }
   return <><a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); mainRef.current?.focus(); mainRef.current?.scrollIntoView(); }}>Skip to content</a><div id="main-content" ref={mainRef} tabIndex={-1}>
-    {!inApp ? <Landing onInstall={() => setInstallOpen(true)} /> : auth.loading || auth.error ? <AuthLoading error={auth.error} onRetry={() => void auth.refresh()} /> : !authenticated ? <Auth mode={authMode} onAuthenticated={session => { auth.authenticated(session); setLogoutError(''); window.location.hash = pendingAdmin.current ? '/admin' : '/app'; }} /> : adminRoute ? <AppShell tab="admin" native={native} admin={auth.session!.user.role === 'admin'}>{auth.session!.user.role === 'admin' ? <Admin key={auth.session!.user.id} account={auth.session!.user} onSessionExpired={auth.refresh} /> : <AdminDenied />}</AppShell> : !data.state.onboarded ? <Onboarding primary={data.primary} native={native} onChoose={() => editContact(data.primary)} onFinish={() => { const result = data.finishOnboarding(); if (result.ok) window.location.hash = '/app'; else setStatus(result.error); }} /> : <CallAccessProvider key={auth.session!.user.id} onSessionExpired={() => void auth.refresh()}><AppShell tab={tab} native={native} admin={auth.session!.user.role === 'admin'}>
+    {!inApp ? <Landing onInstall={() => setInstallOpen(true)} /> : auth.loading || auth.error ? <AuthLoading error={auth.error} onRetry={() => void auth.refresh()} /> : !authenticated ? <Auth mode={authMode} onAuthenticated={session => { auth.authenticated(session); setLogoutError(''); window.location.hash = pendingAdmin.current || session.user.role === 'admin' || session.user.role === 'monitor' ? '/admin' : pendingApp.current ?? '/app'; }} /> : adminRoute ? <AppShell tab="admin" native={native} admin={auth.session!.user.role === 'admin'} monitor={monitoring}>{staff ? <Admin key={auth.session!.user.id} account={auth.session!.user} onSessionExpired={auth.refresh} /> : <AdminDenied />}</AppShell> : !data.state.onboarded ? <Onboarding primary={data.primary} native={native} onChoose={() => editContact(data.primary)} onFinish={() => { const result = data.finishOnboarding(); if (result.ok) { window.location.hash = hash === '#/app/contacts' || hash === '#/app/settings' ? hash.slice(1) : pendingApp.current ?? '/app'; pendingApp.current = null; } else setStatus(result.error); }} /> : <CallAccessProvider account={auth.session!.user} key={auth.session!.user.id} onSessionExpired={() => void auth.refresh()}><AppShell tab={tab} native={native} admin={auth.session!.user.role === 'admin'} monitor={monitoring}>
       {data.warning && <div className="storage-warning" role="alert"><span>{data.warning}</span><button className="icon-button" aria-label="Dismiss storage warning" onClick={data.dismissWarning}><X size={18} /></button></div>}
       {tab === 'dashboard' ? <Dashboard primary={data.primary} contacts={data.state.contacts} persisted={data.persisted} onAdd={addContact} onEdit={editContact} onStatus={setStatus} /> : tab === 'contacts' ? <Contacts contacts={data.state.contacts} primaryId={data.state.primaryId} onAdd={addContact} onEdit={editContact} onRemove={openConfirmation} onPrimary={id => { const result = data.setPrimary(id); setStatus(result.ok ? 'Your one-tap contact has been updated.' : result.error); }} onStatus={setStatus} /> : <Settings native={native} account={auth.session!.user} loggingOut={loggingOut} logoutError={logoutError} onLogout={() => void signOut()} onInstall={() => setInstallOpen(true)} onReset={() => openConfirmation('reset')} />}
     </AppShell></CallAccessProvider>}

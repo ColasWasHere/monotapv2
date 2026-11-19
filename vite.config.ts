@@ -54,6 +54,7 @@ function availableDownloads(nativeBuild: boolean): Plugin {
       // not embed a previously built APK inside its own packaged web assets.
       if (nativeBuild && outputOptions.dir) {
         rmSync(resolve(outputOptions.dir, 'downloads/monotap-android.apk'), { force: true });
+        rmSync(resolve(outputOptions.dir, 'videos'), { recursive: true, force: true });
       }
     },
   };
@@ -70,8 +71,8 @@ export default defineConfig(({ mode }) => ({
       start_url: '/monotapmain.html#/app',
       scope: '/',
       display: 'standalone',
-      background_color: '#F5F5F0',
-      theme_color: '#427B54',
+      background_color: '#ffffff',
+      theme_color: '#b62324',
       icons: [
         { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -80,6 +81,7 @@ export default defineConfig(({ mode }) => ({
     },
     workbox: {
       globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+      globIgnores: ['**/videos/**'],
       clientsClaim: true,
       navigateFallback: '/monotapmain.html',
       navigateFallbackAllowlist: [/^\/(?:monotapmain(?:\.html)?)?(?:\?.*)?$/],

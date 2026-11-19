@@ -25,6 +25,7 @@ async function expectReadableControl(control: Locator) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { if (localStorage.getItem('monotap.theme.rules.v1') === null) localStorage.setItem('monotap.theme.rules.v1', 'light'); });
   let remaining = 2;
   await page.route('**/api/auth/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
@@ -76,59 +77,37 @@ test('introduction, preview, install options and first setup respond without run
   expect(errors).toEqual([]);
 });
 
-test('the 3D phone rotates with keyboard and drag controls and returns to its original view', async ({ page }) => {
-  await page.goto(`${entry}?concept=signal`);
-  const rotation = page.getByRole('slider', { name: 'Rotate phone' });
-  await expect(rotation).toHaveValue('-24');
-  await rotation.focus();
-  await page.keyboard.press('End');
-  await expect(rotation).toHaveValue('55');
-  const turned = await page.locator('.mt-device').evaluate(element => getComputedStyle(element).transform);
-  await page.getByRole('button', { name: 'Reset view', exact: true }).click();
-  await expect(rotation).toHaveValue('-24');
-  await expect.poll(() => page.locator('.mt-device').evaluate(element => getComputedStyle(element).transform)).not.toBe(turned);
-  await page.locator('.mt-scene-stage').scrollIntoViewIfNeeded();
-  const stage = await page.locator('.mt-scene-stage').boundingBox();
-  expect(stage).not.toBeNull();
-  await page.mouse.move(stage!.x + 30, stage!.y + 40);
-  await page.mouse.down();
-  await page.mouse.move(stage!.x + 150, stage!.y + 40, { steps: 8 });
-  await page.mouse.up();
-  await expect(rotation).not.toHaveValue('-24');
-  await page.getByRole('button', { name: 'Reset view', exact: true }).click();
-  await expect(rotation).toHaveValue('-24');
-  await page.getByRole('button', { name: 'Try the call button preview' }).focus();
-  await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: 'Try the call button preview' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('You’ve got this', { exact: true })).toBeVisible();
+test('old comparison links load the canonical minimal design', async ({ page }) => {
+  for (const query of ['', '?edition=palette', '?edition=rules', '?concept=signal', '?concept=b']) {
+    await page.goto(`${entry}${query}`);
+    await expect(page.locator('.mt-circle-scene')).toBeVisible();
+    await expect(page.locator('.mt-tap-line')).toHaveText('A little tap.');
+    await expect(page.locator('.mt-device, .mt-review-bar, .theme-toggle-sky')).toHaveCount(0);
+    await expect(page.locator('.mt-circle-canvas')).toHaveCSS('display', 'grid');
+  }
 });
 
-test('reduced motion keeps the 3D preview still while explicit controls and sections stay usable', async ({ page }) => {
+test('reduced motion leaves the minimal page readable and interactive', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${entry}?concept=signal`);
-  await page.getByRole('slider', { name: 'Rotate phone' }).scrollIntoViewIfNeeded();
-  const initial = await page.locator('.mt-device').evaluate(element => getComputedStyle(element).transform);
-  await page.locator('.mt-scene-stage').scrollIntoViewIfNeeded();
-  const stage = await page.locator('.mt-scene-stage').boundingBox();
-  await page.mouse.move(stage!.x + 40, stage!.y + 100);
-  await page.mouse.down();
-  await page.mouse.move(stage!.x + 120, stage!.y + 100, { steps: 8 });
-  await page.mouse.up();
-  expect(await page.locator('.mt-device').evaluate(element => getComputedStyle(element).transform)).toBe(initial);
-  const rotation = page.getByRole('slider', { name: 'Rotate phone' });
-  await rotation.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(rotation).toHaveValue('-23');
-  await page.getByRole('heading', { name: 'Your people. Your device.' }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole('heading', { name: 'Your people. Your device.' })).toBeVisible();
+  await page.goto(entry);
+  await expect(page.locator('.mt-type-copy')).toHaveText('A little tap.');
+  await expect(page.locator('.mt-type-copy')).toHaveCSS('clip-path', 'none');
+  expect(await page.locator('.mt-tap-line').evaluate(element => getComputedStyle(element, '::after').content)).toBe('none');
+  await page.getByRole('button', { name: 'Choose Friend in preview' }).click();
+  await expect(page.locator('.mt-circle-person-name')).toHaveText('Friend');
+  const privacy = page.getByRole('heading', { name: 'Your people. Your device.' });
+  await privacy.scrollIntoViewIfNeeded();
+  await expect(privacy).toBeVisible();
   expect(await page.locator('.mt-ledger').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('day and night preference follows the system until selected and persists across setup and reload', async ({ page }) => {
+test('day and night preference follows local time until selected and persists across setup and reload', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 17, 20, 0) });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto(entry);
+  await page.getByRole('button', { name: 'Follow local time', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: 'Switch to light mode' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -160,6 +139,7 @@ test('theme changes synchronize between open tabs', async ({ page, context }) =>
 });
 
 test('the day and night switch remains usable when device storage is unavailable', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 17, 20, 0) });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     Storage.prototype.getItem = () => { throw new DOMException('Storage disabled', 'SecurityError'); };
@@ -174,6 +154,7 @@ test('the day and night switch remains usable when device storage is unavailable
 });
 
 test('night mode keeps account, call, contact and confirmation controls readable when hovered', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('monotap.theme.rules.v1', 'dark'));
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   let signedOut = true;
   await page.route('**/api/auth/session', route => route.fulfill(signedOut ? { status: 401, json: { error: 'Log in to continue.' } } : { json: account }));
@@ -196,29 +177,23 @@ test('night mode keeps account, call, contact and confirmation controls readable
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
-test('the separate phone-front concept leaves the official design available', async ({ page }) => {
-  await page.goto(`${entry}?concept=signal`);
-  await expect(page.getByText('Concept B · Phone front comparison')).toBeVisible();
-  await expect(page.locator('.mt-phone-screen-concept')).toBeVisible();
-  await page.getByRole('button', { name: 'Try the call button preview' }).click();
-  await expect(page.getByText('You’ve got this', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Back to official' }).click();
-  await expect(page.locator('.mt-phone-screen-concept')).toHaveCount(0);
-  await expect(page.locator('.mt-circle-scene')).toBeVisible();
-  await expect(page.locator('.mt-circle-person-name')).toHaveText('Family');
+test('the page keeps essential privacy and calling information without repeated slogans', async ({ page }) => {
+  await page.goto(entry);
+  await expect(page.locator('.mt-hero-account, .mt-intro-line, .mt-chapter-number')).toHaveCount(0);
+  await expect(page.locator('#how-it-works')).toContainText('Free includes two uses every 24 hours.');
+  await expect(page.locator('#privacy')).toContainText('We don’t upload them.');
+  await expect(page.locator('.mt-footer')).toContainText('For immediate danger, call your local emergency services.');
 });
 
-test('phone motion responds to scrolling down and reverses when scrolling up', async ({ page }) => {
+test('scrolling reveals each process step without moving its controls off screen', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.goto(`${entry}?concept=signal`);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  const device = page.locator('.mt-device');
-  await expect.poll(() => device.evaluate(element => getComputedStyle(element).transform)).not.toBe('none');
-  const initial = await device.evaluate(element => getComputedStyle(element).transform);
-  await page.evaluate(() => window.scrollTo({ top: 360, behavior: 'instant' }));
-  await expect.poll(() => device.evaluate(element => getComputedStyle(element).transform)).not.toBe(initial);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-  await expect.poll(() => device.evaluate(element => getComputedStyle(element).transform)).toBe(initial);
+  await page.goto(entry);
+  const rows = page.locator('.mt-process-rows');
+  await rows.scrollIntoViewIfNeeded();
+  await expect(rows).toHaveClass(/mt-visible/);
+  for (const row of await rows.locator('article').all()) await expect(row).toHaveCSS('opacity', '1');
+  await expect(page.getByRole('button', { name: 'Preview Family contact' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('the contact circle switches people and offers a safe keyboard call preview', async ({ page }) => {
@@ -232,10 +207,10 @@ test('the contact circle switches people and offers a safe keyboard call preview
   await call.focus();
   await page.keyboard.press('Space');
   await expect(call).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('A little reassurance.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Preview complete. No call placed.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Choose Family in preview' }).click();
   await expect(call).toHaveAttribute('aria-pressed', 'false');
-  expect(await page.locator('.mt-circle-connection path').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+  expect(await page.locator('.mt-circle-scene').evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
 test('contact previews select a person and the add action opens contact setup', async ({ page }) => {
@@ -441,7 +416,7 @@ for (const width of [320, 390]) {
   });
 }
 
-test('signed-out students sign up with a short school username without verification codes', async ({ page }) => {
+test('password signup validates email and includes student details', async ({ page }) => {
   await page.route('**/api/auth/session', route => route.fulfill({ status: 401, json: { error: 'Log in to continue.' } }));
   let signupBody: unknown;
   await page.route('**/api/auth/signup', async route => { signupBody = route.request().postDataJSON(); await route.fulfill({ json: account }); });
@@ -450,18 +425,20 @@ test('signed-out students sign up with a short school username without verificat
   await expect(page.getByText('Verification code', { exact: true })).toHaveCount(0);
   await expect(page.getByText('SMS', { exact: true })).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Sign up', exact: true }).click();
-  await page.getByLabel('Name', { exact: true }).fill('Test Student');
-  await page.getByLabel('School username').fill('student@gmail.com');
+  await page.getByLabel('Full name', { exact: true }).fill('Test Student');
+  await page.getByLabel('Grade / year level').selectOption('Grade 12');
+  await page.getByLabel('Section', { exact: true }).fill('MAWD 2-102');
+  await page.getByLabel('School username').fill('student@example.com');
   await page.getByLabel('Password', { exact: true }).fill('StudentTest123!');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('alert')).toContainText('school username');
+  await expect(page.getByRole('alert')).toContainText('school email');
   expect(signupBody).toBeUndefined();
   await page.getByLabel('School username').fill('test.123456');
   await page.getByRole('button', { name: 'Show password' }).click();
   await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Your person, one tap away.' })).toBeVisible();
-  expect(signupBody).toEqual({ name: 'Test Student', email: account.user.email, password: 'StudentTest123!' });
+  expect(signupBody).toEqual({ name: 'Test Student', email: account.user.email, password: 'StudentTest123!', gradeYear: 'Grade 12', section: 'MAWD 2-102' });
 });
 
 test('short-username login opens the dashboard and logout retains local contacts', async ({ page }) => {
@@ -527,12 +504,12 @@ test('server quota denial reconciles the displayed allowance without opening a d
 });
 
 for (const width of [320, 390]) {
-  test(`signup fits a ${width}px phone screen with the fixed school domain`, async ({ page }) => {
+  test(`student signup fits a ${width}px phone screen`, async ({ page }) => {
     await page.route('**/api/auth/session', route => route.fulfill({ status: 401, json: { error: 'Log in to continue.' } }));
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${entry}#/signup`);
     await expect(page.getByRole('heading', { name: 'A little peace of mind.' })).toBeVisible();
-    await expect(page.getByText('@ortigas-cainta.sti.edu.ph', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('School username')).toHaveAttribute('placeholder', /ortigas-cainta.sti.edu.ph/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Create account' }).scrollIntoViewIfNeeded();
     await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();

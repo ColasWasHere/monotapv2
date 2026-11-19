@@ -33,3 +33,4 @@ ios/build/
 *.aab
 *.ipa
 *.tsbuildinfo
+__pycache__/

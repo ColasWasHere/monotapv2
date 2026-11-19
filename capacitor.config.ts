@@ -5,11 +5,11 @@ const config: CapacitorConfig = {
   appName: 'Monotap',
   webDir: 'dist',
   android: {
-    backgroundColor: '#f5f7f6',
+    backgroundColor: '#ffffff',
     allowMixedContent: false,
   },
   ios: {
-    backgroundColor: '#f5f7f6',
+    backgroundColor: '#ffffff',
     contentInset: 'automatic',
   },
 }

@@ -14,10 +14,16 @@ export function isSchoolEmail(email: string) {
     !parts[0].startsWith('.') && !parts[0].endsWith('.') && !parts[0].includes('..') &&
     parts[1] === ALLOWED_EMAIL_DOMAIN;
 }
-export interface AuthUser { id: string; name: string; email: string; username?: string; role?: 'user' | 'admin'; isTest?: boolean }
+export type SubscriptionTier = 'free' | 'pro' | 'ultra';
+export interface AuthUser { id: string; name: string; email: string; username?: string; role?: 'user' | 'admin' | 'monitor'; isTest?: boolean; tier?: SubscriptionTier; gradeYear?: string; section?: string }
 export interface AuthSession { user: AuthUser; expiresAt: string }
-export interface CallAllowance { available: boolean; remaining: number; limit: number; bonusCalls?: number; serverNow: number; refreshAt: number | null }
-export interface AuthCapabilities { signup: boolean; login: boolean; verification: false; email: false; sms: false }
+export interface EmailChallenge { challengeId: string; email: string; kind: 'signup' | 'login'; expiresAt: number; resendAt: number }
+export type AuthResult = AuthSession | EmailChallenge;
+export function isEmailChallenge(result: AuthResult): result is EmailChallenge { return 'challengeId' in result; }
+export function isAccountEmail(email: string) { return isSchoolEmail(email) || isSchoolEmail(email.trim().toLowerCase().replace(/@gmail\.com$/, `@${ALLOWED_EMAIL_DOMAIN}`)); }
+export interface CallLocation { status: 'shared' | 'denied' | 'unavailable' | 'timeout'; latitude?: number; longitude?: number; accuracy?: number }
+export interface CallAllowance { available: boolean; remaining: number; limit: number; bonusCalls?: number; serverNow: number; refreshAt: number | null; unlimited?: boolean; tier?: SubscriptionTier }
+export interface AuthCapabilities { signup: boolean; login: boolean; verification: boolean; email: boolean; sms: false }
 
 export class AuthError extends Error {
   constructor(message: string, public status: number, public callAccess?: CallAllowance) { super(message); }
@@ -25,9 +31,11 @@ export class AuthError extends Error {
 
 const native = isNativeApp();
 const apiBase = native ? 'https://monotapv2.pages.dev/api' : '/api';
-export interface AdminUser extends AuthUser { username: string; role: 'user' | 'admin'; isTest: boolean; createdAt: number; bonusCalls: number }
+export interface AdminUser extends AuthUser { username: string; role: 'user' | 'admin' | 'monitor'; isTest: boolean; createdAt: number; bonusCalls: number }
 export interface AdminActivity { id: string; action: string; targetName: string; actorName: string; amount: number | null; reason: string; createdAt: number }
 export interface AdminDashboard { stats: { accounts: number; admins: number; testAccounts: number; activeSessions: number; callsToday: number; bonusCalls: number }; recentActivity: AdminActivity[] }
+export interface CallLocationReport { id: string; userName: string; username: string; email: string; createdAt: number; latitude: number | null; longitude: number | null; accuracy: number | null; locationStatus: CallLocation['status']; ip: string | null; city: string | null; region: string | null; country: string | null }
+export interface DatabaseSection { section: string; columns: string[]; rows: Record<string, unknown>[]; page: number; total: number; hasMore: boolean }
 
 // Keep compare-and-clear atomic with other storage work, including a newly verified session.
 let nativeStorage = Promise.resolve();
@@ -84,8 +92,9 @@ export async function getSession(): Promise<AuthSession | null> {
 
 export function getCapabilities() { return request<AuthCapabilities>('capabilities'); }
 
-async function authenticate(path: 'login' | 'signup', data: Record<string, unknown>): Promise<AuthSession> {
-  const result = await request<AuthSession & { token?: string }>(path, { ...data, ...(native ? { client: 'native' } : {}) });
+async function authenticate(path: 'login' | 'signup' | 'verify', data: Record<string, unknown>): Promise<AuthResult> {
+  const result = await request<AuthResult & { token?: string }>(path, { ...data, ...(native ? { client: 'native' } : {}) });
+  if (isEmailChallenge(result)) return result;
   if (native) {
     if (!result.token) throw new Error('Monotap could not save this session. Please log in again.');
     try { await saveNativeToken(result.token); }
@@ -99,15 +108,26 @@ async function authenticate(path: 'login' | 'signup', data: Record<string, unkno
 export function login(email: string, password: string) {
   return authenticate('login', { email: normalizeSchoolEmail(email), password });
 }
-export function signup(name: string, email: string, password: string) {
-  return authenticate('signup', { name: name.normalize('NFKC').trim().replace(/\s+/gu, ' '), email: normalizeSchoolEmail(email), password });
+export function signup(name: string, email: string, password: string, gradeYear?: string, section?: string) {
+  return authenticate('signup', { name: name.normalize('NFKC').trim().replace(/\s+/gu, ' '), email: normalizeSchoolEmail(email), password, ...(gradeYear ? { gradeYear } : {}), ...(section ? { section } : {}) });
 }
+export function requestEmailLogin(email: string) { return authenticate('login', { email: normalizeSchoolEmail(email), method: 'email' }); }
+export async function verifyEmailCode(challengeId: string, code: string): Promise<AuthSession> {
+  const result = await authenticate('verify', { challengeId, code });
+  if (isEmailChallenge(result)) throw new Error('Verification did not finish. Please try again.');
+  return result;
+}
+export function resendEmailCode(challengeId: string) { return request<EmailChallenge>('resend', { challengeId, ...(native ? { client: 'native' } : {}) }); }
 export function getAdminDashboard() { return request<AdminDashboard>('dashboard', undefined, undefined, 'admin'); }
 export function getAdminUsers(query = '') { return request<{ users: AdminUser[] }>(`users?q=${encodeURIComponent(query)}`, undefined, undefined, 'admin'); }
 export function grantCalls(userId: string, amount: number, reason: string) { return request<{ ok: true; bonusCalls: number }>('call-grants', { userId, amount, reason }, undefined, 'admin'); }
+export function grantCallsByEmail(email: string, amount: number, reason: string) { return request<{ ok: true; bonusCalls: number }>('call-grants', { email: normalizeSchoolEmail(email), amount, reason }, undefined, 'admin'); }
+export function setUserTier(userId: string, tier: SubscriptionTier, reason: string) { return request<{ ok: true }>('subscriptions', { userId, tier, reason }, undefined, 'admin'); }
+export function getCallLocations() { return request<{ locations: CallLocationReport[] }>('locations', undefined, undefined, 'admin'); }
+export function getDatabaseSection(section: string, page = 1) { return request<DatabaseSection>(`database?section=${encodeURIComponent(section)}&page=${page}`, undefined, undefined, 'admin'); }
 export function revokeUserSessions(userId: string, reason: string) { return request<{ ok: true; revoked: number }>('sessions/revoke', { userId, reason }, undefined, 'admin'); }
 export function getCallAllowance() { return request<CallAllowance>('call-access'); }
-export function consumeCallAllowance() { return request<CallAllowance>('call-access/consume', {}); }
+export function consumeCallAllowance(location?: CallLocation, attemptId?: string) { return request<CallAllowance>('call-access/consume', { ...(location ? { location } : {}), ...(attemptId ? { attemptId } : {}) }); }
 export async function logout() {
   const token = native ? await readNativeToken() : undefined;
   await request<{ ok: true }>('logout', {}, token);

@@ -1,28 +1,33 @@
 # Monotap product videos
 
-Two finished MP4s accompany the 15 November update. They are delivered as local files and are not embedded in or published through the website.
+The website includes a text-guided walkthrough behind **Watch walkthrough**. It uses clear instructions, original music, and subtle chapter cues, with no voiceover. The motion advertisement is a separate local deliverable. Native Android and iOS packages exclude the tutorial assets.
 
 | File | Format | Content |
 | --- | --- | --- |
-| [Walkthrough](../artifacts/media/monotap-walkthrough.mp4) | 46 seconds, 1280 × 720, 24 fps | Approved six-step tutorial: account creation, trusted contact, calling, contacts, call allowance, and installation. Includes locally synthesized narration, English captions, and an original ambient soundtrack. |
-| [Revised motion advertisement](../artifacts/media/monotap-ad-v2.mp4) | 27 seconds, 1080 × 1920, 30 fps | Edited typographic film with real app close-ups, kinetic letter reveals, match cuts, beat-synced macro cuts, and a quiet rest before the original-logo end card. Charcoal, forest, pale sage, and muted copper art direction. Includes an original electronic soundtrack composed to the edit. |
-| [Original icon](../public/downloads/monotap-original-logo.png) | 1024 × 1024 PNG | Exact copy of the existing iOS app icon. The logo has not been redrawn or replaced. |
+| [Walkthrough](../public/videos/monotap-walkthrough.mp4) | 58 seconds, 1920 × 1080, 30 fps | A classic text guide for student details, email verification, saving a contact, location sharing, the phone dialer, monitoring, Free/Pro/Ultra access, themes, and installation. Original ambient music and short chapter cues; no speech. An optional English guide-text track accompanies the visible instructions. |
+| [Motion advertisement](../artifacts/media/monotap-ad-v4.mp4) | 28 seconds, 1080 × 1920, 30 fps | Minimal red/monochrome film with typing, the refreshed contact preview, call-button match cuts, a sample location map, monitoring, three color palettes, and the live red mark. Original 120 BPM music follows the edit, with a quiet hold at 24–26 seconds. No voiceover. |
+| [Previous red advertisement](../artifacts/media/monotap-ad-v3.mp4) | 24 seconds, 1080 × 1920, 30 fps | Preserved earlier red/monochrome edit. |
+| [Previous advertisement](../artifacts/media/monotap-ad-v2.mp4) | 27 seconds, 1080 × 1920, 30 fps | Preserved earlier green/sage/copper edit for comparison. |
+| [Original icon](../public/downloads/monotap-original-logo.png) | 1024 × 1024 PNG | Archived source icon. Capture and rendering scripts leave this file unchanged. |
 
-Both videos use H.264 video with AAC stereo audio, the widely supported yuv420p pixel format, and MP4 fast-start metadata. Full video/audio decoding was checked with FFmpeg after rendering. No account is created and no call is placed while producing the captures. The displayed account and contact details are fictional demonstration data. Contacts remain stored on each device; the videos make no contact-sync or subscription-service claims.
+Both videos use H.264 video, AAC stereo audio, yuv420p pixels, and MP4 fast-start metadata. The renderer verifies full audio/video decoding before publication. Captures use fictional accounts, contacts, and a sample location without creating production accounts or placing calls. The guide explains that precise location is optional and declining it still permits calling. Plans describe current access allowances; paid checkout is not enabled.
 
-The tutorial is deliberately legible; the revised advertisement has faster cuts and movement followed by a quiet rest. Neither video uses AI video generation or a third-party stock music track. Narration is Microsoft Zira from the local Windows speech synthesizer. Music is synthesized from the source scripts. The revised ad uses the app's locally bundled, SIL-licensed Manrope variable font. Its original logo has not been reinterpreted. The earlier advertisement remains preserved as `artifacts/media/monotap-motion-ad.mp4` for comparison.
+The tutorial uses clear chapter labels and readable app captures. Both videos use only locally synthesized instrumental music and sound cues. Neither uses voiceover, speech, generated imagery, a phone mockup, blur, or third-party music. Manrope is bundled under the SIL Open Font License. The archived original icon remains unchanged.
 
 ## Reproduce
 
-Start Vite on port 4175, then run:
+Start Vite on port 5173, then run:
 
 ```powershell
+$env:MONOTAP_CAPTURE_URL = 'http://127.0.0.1:5173/monotapmain.html'
+$env:MONOTAP_CAPTURE_SCALE = '3'
 node scripts/capture-video-assets.mjs
-powershell -ExecutionPolicy Bypass -File scripts/video-narration.ps1
-python scripts/render-videos.py
+python scripts/render-videos.py --only tutorial --publish
 python scripts/render-motion-ad.py
 ```
 
-The Python renderers require `Pillow`, `numpy`, `fonttools`, `brotli`, and `imageio-ffmpeg`. `MONOTAP_CAPTURE_URL` can override the local capture URL. Use `MONOTAP_CAPTURE_SCALE=3` for the revised ad's high-resolution UI assets. `render-motion-ad.py --preview-only` renders its poster and contact sheet without encoding the video. Captures use Playwright interception because the in-app browser cannot inject the test authentication responses required for these signed-in demonstration screens. Playwright does not contact the production database.
+The Python renderers require `Pillow`, `numpy`, `fonttools`, `brotli`, and `imageio-ffmpeg`. This workspace has those packages in `artifacts/media/python-deps`; set `PYTHONPATH` to that absolute directory when using the bundled Python runtime. Both renderers support `--preview-only` to inspect their poster and contact sheet before encoding. The capture manifest records each crop, viewport, palette, theme, scale, and the original icon's SHA-256 hash. Desktop and mobile landing captures cover day and night.
 
-Finished renders, scene PNGs, contact sheets, soundtrack WAVs, narration WAVs, and metadata are written into the ignored `artifacts/media/` folder. [English tutorial captions](../artifacts/media/monotap-walkthrough.vtt) accompany the narration. These media artifacts are intentionally excluded from the website, APK, and Git source delivery. The original PNG icon remains available separately. The renderers do not publish video files or embed videos into the product.
+Finished renders, scene PNGs, contact sheets, instrumental soundtracks, and metadata are written to the ignored `artifacts/media/` folder. The walkthrough renderer never reads voice recordings or calls a speech synthesizer. `--publish` copies only the walkthrough MP4, [English guide text](../public/videos/monotap-walkthrough.vtt), and poster to `public/videos/`, after checking the Pages file-size limit. The website loads the video after the walkthrough dialog opens. Service-worker precaching excludes `videos/`, and native builds remove the directory. The advertisement stays in `artifacts/media/`.
+
+The 19 November 2026 release publishes the 58-second text/music guide. Live Chromium confirmed 1920 × 1080 playback, seeking to 10 and 20 seconds, and dialog close/focus restoration. A narrowly scoped Pages Function provides HTTP byte ranges for the tutorial because the static host returned whole-file responses and seeking reset to zero. It preserves cache/security headers; its 29 regression tests cover ranges, conditional requests, HEAD, and invalid requests. The live MP4 matches SHA-256 `4a2ce330fc3434beac4d6f2d32c4658eb63863314092c16cc2dd67928977dcf0` and remains excluded from native packages.

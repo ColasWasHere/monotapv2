@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Privacy — Monotap</title>
+  <style>body{margin:0;background:#fff;color:#202020;font:17px/1.65 system-ui,sans-serif}main{max-width:740px;margin:auto;padding:48px 24px 80px}a{color:#b62324}h1{font-size:40px;line-height:1.15;letter-spacing:-1.5px}h2{margin-top:36px;font-size:23px;line-height:1.3}p{margin:16px 0}.date{color:#626262;font-size:14px}footer{margin-top:48px;padding-top:20px;border-top:1px solid #d8d8d8}</style>
+</head>
+<body><main>
+  <a href="/">Monotap</a>
+  <h1>Privacy</h1>
+  <p class="date">Updated 18 November 2026</p>
+  <p>Monotap helps students open a call to a trusted contact and share a call-button location report with authorized monitoring staff. This page explains the information used by the app.</p>
+  <h2>Account information</h2>
+  <p>Cloudflare D1 stores your email, name, username, grade or year level, section, account role, plan, and call allowances. Passwords use salted hashes. Sessions and verification codes are stored as hashes. Email codes expire after ten minutes. Account activity, call grants, and plan changes are recorded for administration.</p>
+  <h2>Contacts on your device</h2>
+  <p>Saved contact names, telephone numbers, primary-contact selection, and appearance preferences stay on your device. They are not uploaded to the account database. You can remove them in the app or by clearing its local data.</p>
+  <h2>Location reports</h2>
+  <p>When you use the Call button, Monotap asks your device for foreground location. If you allow it, the report includes coordinates and accuracy. If you decline, location is unavailable, or the request times out, the report records that status. The server also records your connection IP and approximate city, region, and country when Cloudflare provides them. It does not track location in the background.</p>
+  <p>Authorized monitoring and administrator accounts can view account records and call-button location reports. Monitoring accounts cannot grant calls, change plans, or revoke sessions. Password hashes, verification-code hashes, and session credentials are excluded from these database views. A report records use of the app's Call button; it does not confirm that a telephone call connected.</p>
+  <h2>Verification email and Google access</h2>
+  <p>Verification codes are sent through the configured Gmail sender, daviecrobar@gmail.com. The sender connection uses Google OAuth email-identity and Gmail send-only permissions. Monotap does not request permission to read that inbox. Sender credentials remain private in the deployment environment and are not included in the website or mobile app.</p>
+  <p>Recipients use codes to confirm their email and sign in. Student mailboxes do not grant Monotap Gmail or Outlook inbox access. The sender's Google connection can be revoked from its Google Account permissions.</p>
+  <h2>Storage and service providers</h2>
+  <p>Cloudflare hosts the website, authenticated API, and account database. Google delivers verification email. No advertising trackers, analytics, contact uploads, or data sales are included. Records remain in the database unless removed by the project operator; the app does not currently perform automatic deletion of account or location records.</p>
+  <h2>Questions or removal requests</h2>
+  <p>Contact <a href="mailto:daviecrobar@gmail.com">daviecrobar@gmail.com</a> about account information, location records, or removal requests. Include your account email so the operator can identify the relevant records; never send your password or a verification code.</p>
+  <footer><a href="/">Return to Monotap</a></footer>
+</main></body>
+</html>

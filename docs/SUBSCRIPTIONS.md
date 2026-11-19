@@ -1,15 +1,18 @@
-# Monotap subscription ideas
+# Monotap tiers and subscription ideas
 
-These are product proposals, not active billing or features promised by the app.
+Version 2.2 implements server-controlled account tiers and additional call grants. Payments and automatic subscription billing are not enabled.
 
-| Plan | Suggested price to test | Purpose |
+| Plan | Included call uses | Access |
 | --- | --- | --- |
-| Free | ₱0 | School account, trusted contacts, the existing two rolling daily call-button uses, web and mobile access. |
-| Monotap Plus | ₱49/month or ₱399/year | Personalization, home-screen widgets, optional check-in reminders, and an encrypted contact backup that users opt into. |
-| School | Pilot first; quote per active student | An institution pays for its students. Account administration, audited bonus-call grants, onboarding support, and aggregated usage reporting. |
+| Free | 2 per rolling 24 hours | Trusted contacts, call-location reporting, web/native app, and red/black with automatic day/night. |
+| Pro | 10 per rolling 24 hours | Free features plus STI blue/yellow and monochrome theme choices. |
+| Ultra | 30 per rolling 24 hours | Pro features with a larger daily call allowance. |
+| Ultra showcase | Unlimited | The provisioned `Testacc1` demonstration account has every theme and does not exhaust its allowance. |
 
-Start with a school-sponsored pilot and keep the student app free. The admin dashboard and audited call giver added in this release are a useful foundation. Interview 10 students and a school coordinator before committing to pricing. A Plus plan should pay for convenience and personalization; emergency-service dialing should always remain accessible through the phone itself.
+Every ordinary call use refreshes 24 hours after consumption across all account sessions and devices. Administrators can grant extra uses by registered STI/Gmail email, or change an account's tier with a recorded reason. Unused extras remain until consumed and follow the daily allowance. The account page describes these tiers and the current entitlement; client-supplied plan names cannot change call limits. Themes are local display preferences, with their tier choices exposed through the account settings.
 
-Plus widgets, reminders, encrypted backup, organization separation, and subscription checkout are future implementation work. Saved contacts currently stay on the device. A subscription must not quietly change that privacy promise or imply that Monotap supplies telephone airtime, dispatch, or guaranteed emergency assistance.
+Possible paid offers to evaluate next are one-time 5/20/50-use packs, a Pro monthly option, and a school-sponsored Ultra allowance. Keep pricing uncommitted until students and a school coordinator have reviewed the value. Packs would buy access to Monotap's dialer action; they would not provide telephone airtime. The device's own phone app remains available independently of Monotap's allowance.
+
+School-sponsored access, contact backup, widgets, reminders, institution separation, payment checkout, and automatic subscription renewals remain future work. Saved contacts stay on the device. STI Ortigas–Cainta branding identifies the intended school context; deployment does not establish an institutional agreement.
 
 For a later paid launch: keep billing status and entitlements on the server; verify payment-provider webhook signatures and handle retry events idempotently; show the renewal price, cancellation path, and renewal date before checkout. Android/iOS store distribution may require their respective billing systems for digital app features. Do not use browser storage or a client-supplied plan name to authorize paid features.

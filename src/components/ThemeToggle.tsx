@@ -1,17 +1,17 @@
+import { Clock3, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import '../theme.css';
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, followsTime, followTime, toggleTheme } = useTheme();
   const dark = theme === 'dark';
-  return <button className={`theme-toggle ${className}`} type="button" onClick={toggleTheme}
-    aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={dark}
-    title={dark ? 'Day mode' : 'Night mode'}>
-    <span className="theme-toggle-sky" aria-hidden="true">
-      <span className="theme-toggle-stars"><i /><i /><i /></span>
-      <span className="theme-toggle-clouds"><i /><i /></span>
-      <span className="theme-toggle-orb"><i /><i /><i /></span>
-    </span>
-  </button>;
+  return <div className={`theme-cycle ${className}`}>
+    <button className="theme-cycle-switch" type="button" onClick={toggleTheme}
+      aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={dark}>
+      {dark ? <Moon size={15} aria-hidden="true" /> : <Sun size={15} aria-hidden="true" />}<span>{dark ? 'Night' : 'Day'}</span>
+    </button>
+    <button className="theme-cycle-auto" type="button" onClick={followTime} aria-label="Follow local time"
+      aria-pressed={followsTime} title="Day from 7am to 7pm; night after 7pm"><Clock3 size={15} aria-hidden="true" /></button>
+  </div>;
 }
 export default ThemeToggle;

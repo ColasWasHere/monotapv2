@@ -1,30 +1,29 @@
-"""Rebuild Monotap's raster icons from its simple, scalable mark (Pillow)."""
 from pathlib import Path
 from math import cos, sin, pi
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-GREEN = '#427B54'
-CREAM = '#F5F5F0'
+RED = '#B62324'
+WHITE = '#FFFFFF'
 SCALE = 4
 
 
-def mark(size=512, background=GREEN, rounded=False):
+def mark(size=512, background=RED, rounded=False):
     canvas = Image.new('RGBA', (512 * SCALE, 512 * SCALE), background)
     draw = ImageDraw.Draw(canvas)
     if rounded:
         canvas = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
         draw = ImageDraw.Draw(canvas)
-        draw.rounded_rectangle((0, 0, 512 * SCALE, 512 * SCALE), 120 * SCALE, fill=GREEN)
+        draw.rounded_rectangle((0, 0, 512 * SCALE, 512 * SCALE), 120 * SCALE, fill=RED)
     for x, y in [(150, 212), (226, 224), (302, 235)]:
         points = [(x, 290), (x, y)]
         points += [(x + 38 + 38 * cos(pi + pi * i / 60), y + 38 * sin(pi + pi * i / 60)) for i in range(61)]
         points += [(x + 76, 290)]
         scaled = [(round(a * SCALE), round(b * SCALE)) for a, b in points]
-        draw.line(scaled, fill=CREAM, width=27 * SCALE, joint='curve')
+        draw.line(scaled, fill=WHITE, width=27 * SCALE, joint='curve')
         for a, b in [points[0], points[-1]]:
-            draw.ellipse(((a - 13.5) * SCALE, (b - 13.5) * SCALE, (a + 13.5) * SCALE, (b + 13.5) * SCALE), fill=CREAM)
-    draw.ellipse((241 * SCALE, 333 * SCALE, 271 * SCALE, 363 * SCALE), fill='#EAF0DD')
+            draw.ellipse(((a - 13.5) * SCALE, (b - 13.5) * SCALE, (a + 13.5) * SCALE, (b + 13.5) * SCALE), fill=WHITE)
+    draw.ellipse((241 * SCALE, 333 * SCALE, 271 * SCALE, 363 * SCALE), fill=WHITE)
     return canvas.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -42,18 +41,17 @@ for density, size in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144)
     folder = ROOT / f'android/app/src/main/res/mipmap-{density}'
     save(mark(size), folder / 'ic_launcher.png')
     save(mark(size, rounded=True), folder / 'ic_launcher_round.png')
-    # The glyph fits within Android's adaptive icon safe zone.
     save(mark(round(size * 108 / 48), background=(0, 0, 0, 0)), folder / 'ic_launcher_foreground.png')
 
 for path in (ROOT / 'android/app/src/main/res').glob('drawable*/splash.png'):
     with Image.open(path) as original:
-        splash = Image.new('RGB', original.size, '#f5f7f6')
+        splash = Image.new('RGB', original.size, WHITE)
     icon = mark(max(48, round(min(splash.size) * 0.18)), rounded=True)
     splash.paste(icon, ((splash.width - icon.width) // 2, (splash.height - icon.height) // 2), icon)
     save(splash, path)
 
 for path in (ROOT / 'ios/App/App/Assets.xcassets/Splash.imageset').glob('*.png'):
-    splash = Image.new('RGB', (2732, 2732), '#f5f7f6')
+    splash = Image.new('RGB', (2732, 2732), WHITE)
     icon = mark(320, rounded=True)
     splash.paste(icon, ((2732 - 320) // 2, (2732 - 320) // 2), icon)
     save(splash, path)

@@ -12,11 +12,23 @@ const bindings = { APP_ORIGIN: origin, ALLOWED_EMAIL_DOMAIN: domain, AUTH_SECRET
 let mf: Miniflare;
 let db: Awaited<ReturnType<Miniflare['getD1Database']>>;
 let script: string;
-function createRuntime(overrides: Record<string, string> = {}) {
+const deliveredCodes: string[] = [];
+function createRuntime(overrides: Record<string, string> = {}, failEmail = false) {
   return new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: '2026-11-07', bindings: { ...bindings, ...overrides },
     d1Databases: ['AUTH_DB'], serviceBindings: { ASSETS: () => new Response('app asset') },
-    outboundService: request => { throw new Error(`Authentication must not send messages: ${request.url}`); },
+    outboundService: async request => {
+      if (overrides.GMAIL_CLIENT_ID) {
+        if (request.url === 'https://oauth2.googleapis.com/token') return failEmail ? new Response('Denied',{status:401}) : Response.json({ access_token:'mock-test-token' });
+        if (request.url === 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send') {
+          const { raw } = await request.json() as {raw:string};
+          const message = Buffer.from(raw,'base64url').toString('utf8');
+          deliveredCodes.push(message.match(/\r\n(\d{6})\r\n/)![1]);
+          return Response.json({ id:'mock-message' });
+        }
+      }
+      throw new Error(`Unexpected outbound request: ${request.url}`);
+    },
   }));
 }
 async function migrate(database: typeof db, files?: string[]) {
@@ -46,8 +58,213 @@ beforeAll(async () => {
   mf = createRuntime(); db = await mf.getD1Database('AUTH_DB');
   await migrate(db);
 });
-beforeEach(async () => { await db.batch(['auth_admin_audit', 'auth_call_bonus', 'auth_sessions', 'auth_challenges', 'auth_call_uses', 'auth_call_access', 'auth_users', 'auth_rate_limits'].map(table => db.prepare(`DELETE FROM ${table}`))); });
+beforeEach(async () => { deliveredCodes.length=0; await db.batch(['auth_subscription_audit','auth_call_locations','auth_admin_audit', 'auth_call_bonus', 'auth_sessions', 'auth_challenges', 'auth_call_uses', 'auth_call_access', 'auth_users', 'auth_rate_limits'].map(table => db.prepare(`DELETE FROM ${table}`))); });
 afterAll(async () => { await mf?.dispose(); });
+
+describe('monitoring, call reporting and subscription entitlements',()=>{
+  async function read(path:string,headers:Record<string,string>){return mf.dispatchFetch(`${origin}/api/admin/${path}`,{headers:{Origin:origin,...headers}});}
+  async function mutate(path:string,headers:Record<string,string>,data:unknown){return mf.dispatchFetch(`${origin}/api/admin/${path}`,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify(data)});}
+  async function staff(role:'admin'|'monitor'){
+    const response=await post('signup',{email:role==='admin'?'admin1':'monitoringacc1',name:role==='admin'?'Admin1':'MonitoringAcc1',password});
+    const payload=await response.json();
+    await db.prepare(role==='admin'?"UPDATE auth_users SET role='admin',is_demo=1 WHERE id=?1":"UPDATE auth_users SET is_monitor=1,is_demo=1 WHERE id=?1").bind(payload.user.id).run();
+    return {id:payload.user.id,headers:webHeaders(response)};
+  }
+  it('allows monitors to inspect sanitized records while every mutation remains administrator-only',async()=>{
+    const monitor=await staff('monitor');
+    const student=await signup();
+    await post('call-access/consume',{},webHeaders(student.response));
+    for(const section of ['accounts','calls','balances','sessions','audit','subscriptions','locations','rate-limits','challenges','legacy-access']){
+      const response=await read(`database?section=${section}`,monitor.headers);
+      expect(response.status).toBe(200);
+      const text=JSON.stringify(await response.json());
+      expect(text).not.toMatch(/password_hash|password_salt|token_hash|key_hash|code_hash|verification_id/);
+    }
+    expect((await read('dashboard',monitor.headers)).status).toBe(200);
+    expect((await read('locations',monitor.headers)).status).toBe(200);
+    for(const path of ['call-grants','sessions/revoke','subscriptions'])expect((await mutate(path,monitor.headers,{userId:student.payload.user.id,amount:2,tier:'ultra',reason:'Support request'})).status).toBe(403);
+    const alias=await post('login',{email:'monitoracc1',password});
+    expect((await alias.json()).user.role).toBe('monitor');
+    expect((await read('database?section=passwords',monitor.headers)).status).toBe(400);
+    for(const section of ['__proto__','constructor','toString'])expect((await read(`database?section=${section}`,monitor.headers)).status).toBe(400);
+    expect((await read('database?section=accounts&page=0',monitor.headers)).status).toBe(400);
+  });
+  it('records shared location once per successful call attempt and does not double-charge retries',async()=>{
+    const monitor=await staff('monitor');const student=await signup();const headers=webHeaders(student.response);
+    const attemptId=crypto.randomUUID();
+    const data={attemptId,location:{status:'shared',latitude:14.586,longitude:121.111,accuracy:18}};
+    const first=await post('call-access/consume',data,{...headers,'CF-Connecting-IP':'192.0.2.20'});
+    expect(first.status).toBe(200);expect((await first.json()).remaining).toBe(1);
+    expect((await post('call-access/consume',data,headers)).status).toBe(200);
+    expect(await count('auth_call_uses')).toBe(1);
+    const {locations}=await (await read('locations',monitor.headers)).json();
+    expect(locations).toHaveLength(1);
+    expect(locations[0]).toMatchObject({id:attemptId,userName:'Test Student',locationStatus:'shared',latitude:14.586,longitude:121.111,accuracy:18,ip:'192.0.2.20'});
+    expect(locations[0]).not.toHaveProperty('contact');
+    expect((await post('call-access/consume',{location:{status:'denied'}},headers)).status).toBe(200);
+    expect((await post('call-access/consume',{location:{status:'unavailable'}},headers)).status).toBe(429);
+    expect(await db.prepare('SELECT count(*) AS count FROM auth_call_locations').first('count')).toBe(2);
+  });
+  it('rejects invalid coordinates before charging a call',async()=>{
+    const student=await signup(),headers=webHeaders(student.response);
+    for(const location of [{status:'shared',latitude:91,longitude:0,accuracy:1},{status:'shared',latitude:0,longitude:-181,accuracy:1},{status:'shared',latitude:0,longitude:0,accuracy:-1},{status:'shared',latitude:'14',longitude:121,accuracy:1},{status:'denied',latitude:0},{status:'secret'}]) expect((await post('call-access/consume',{location},headers)).status).toBe(400);
+    expect(await count('auth_call_uses')).toBe(0);
+  });
+  it('grants calls by Gmail and changes the server-enforced tier with an audit record',async()=>{
+    const admin=await staff('admin');
+    const response=await post('signup',{email:'student@gmail.com',name:'Gmail Student',password,gradeYear:'Grade 12',section:'ICT A'});
+    expect(response.status).toBe(200);const payload=await response.json(),headers=webHeaders(response);
+    const grant=await mutate('call-grants',admin.headers,{email:'STUDENT@gmail.com',amount:3,reason:'Campus support'});
+    expect(await grant.json()).toEqual({ok:true,bonusCalls:3});
+    const changed=await mutate('subscriptions',admin.headers,{userId:payload.user.id,tier:'pro',reason:'Pro showcase'});
+    expect(await changed.json()).toEqual({ok:true,tier:'pro'});
+    expect(await (await allowance(headers)).json()).toMatchObject({tier:'pro',limit:10,remaining:13,unlimited:false});
+    expect(await db.prepare('SELECT tier,grade_year,section FROM auth_users WHERE id=?1').bind(payload.user.id).first()).toEqual({tier:'pro',grade_year:'Grade 12',section:'ICT A'});
+    expect((await read('users?q=student%40gmail.com',admin.headers)).status).toBe(200);
+    expect(await db.prepare('SELECT count(*) FROM auth_subscription_audit').first('count(*)')).toBe(1);
+  });
+  it('enforces Pro allowance atomically during concurrent calls',async()=>{
+    const student=await signup();await db.prepare("UPDATE auth_users SET tier='pro' WHERE id=?1").bind(student.payload.user.id).run();
+    const responses=await Promise.all(Array.from({length:15},()=>post('call-access/consume',{},webHeaders(student.response))));
+    expect(responses.filter(value=>value.status===200)).toHaveLength(10);expect(responses.filter(value=>value.status===429)).toHaveLength(5);
+    expect(await count('auth_call_uses')).toBe(10);
+  });
+  it('reports the expiry that actually restores access after a tier downgrade',async()=>{
+    const student=await signup();
+    const headers=webHeaders(student.response);
+    await db.prepare("UPDATE auth_users SET tier='pro' WHERE id=?1").bind(student.payload.user.id).run();
+    for(let attempt=0;attempt<4;attempt++)expect((await post('call-access/consume',{},headers)).status).toBe(200);
+    const calls=await db.prepare('SELECT id FROM auth_call_uses ORDER BY used_at,id').all<{id:string}>();
+    const now=Date.now(),hour=60*60_000;
+    await db.batch(calls.results.map((call,index)=>db.prepare('UPDATE auth_call_uses SET used_at=?1 WHERE id=?2').bind(now-(23-index)*hour,call.id)));
+    await db.prepare("UPDATE auth_users SET tier='free' WHERE id=?1").bind(student.payload.user.id).run();
+    expect(await (await allowance(headers)).json()).toMatchObject({tier:'free',limit:2,remaining:0,available:false,refreshAt:now+3*hour});
+    await db.batch(calls.results.slice(0,2).map(call=>db.prepare('UPDATE auth_call_uses SET used_at=?1 WHERE id=?2').bind(now-25*hour,call.id)));
+    expect(await (await allowance(headers)).json()).toMatchObject({remaining:0,available:false,refreshAt:now+3*hour});
+    await db.prepare('UPDATE auth_call_uses SET used_at=?1 WHERE id=?2').bind(now-25*hour,calls.results[2].id).run();
+    expect(await (await allowance(headers)).json()).toMatchObject({remaining:1,available:true,refreshAt:now+4*hour});
+  });
+  it('keeps the showcase account unlimited and reports every call',async()=>{
+    const student=await signup();await db.prepare('UPDATE auth_users SET is_test=1 WHERE id=?1').bind(student.payload.user.id).run();
+    const responses=await Promise.all(Array.from({length:35},()=>post('call-access/consume',{},webHeaders(student.response))));
+    expect(responses.every(value=>value.status===200)).toBe(true);
+    expect(await (await allowance(webHeaders(student.response))).json()).toMatchObject({tier:'ultra',unlimited:true,available:true,refreshAt:null});
+    expect(await db.prepare('SELECT count(*) AS count FROM auth_call_locations').first('count')).toBe(35);
+  });
+});
+
+describe('email verification',()=>{
+  const gmail={GMAIL_CLIENT_ID:'mock-client',GMAIL_CLIENT_SECRET:'mock-secret',GMAIL_REFRESH_TOKEN:'mock-refresh',GMAIL_SENDER:'daviecrobar@gmail.com'};
+  async function mailRuntime(failEmail=false){const runtime=createRuntime(gmail,failEmail);const database=await runtime.getD1Database('AUTH_DB');await migrate(database);return{runtime,database};}
+  it('keeps signup pending until a correct code, saves enrollment, and prevents replay',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const started=await post('signup',{email,name:'Verified Student',password,gradeYear:'Grade 11',section:'ICT 1'}, {},runtime);
+      const challenge=await started.json();expect(challenge).toHaveProperty('challengeId');expect(started.headers.get('Set-Cookie')).toBeNull();
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_users').first('count')).toBe(0);
+      const stored=await database.prepare('SELECT code_hash FROM auth_challenges').first<{code_hash:string}>();expect(stored!.code_hash).toMatch(/^[a-f0-9]{64}$/);
+      const verified=await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]}, {},runtime);
+      expect(verified.status).toBe(200);expect((await verified.json()).user).toMatchObject({gradeYear:'Grade 11',section:'ICT 1',role:'user',tier:'free'});
+      expect((await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]}, {},runtime)).status).toBe(400);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_sessions').first('count')).toBe(1);
+    }finally{await runtime.dispose();}
+  });
+  it('requires a code for ordinary password login and supports passwordless email login',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const signupChallenge=await (await post('signup',{email,name:'Verified Student',password},{},runtime)).json();
+      await post('verify',{challengeId:signupChallenge.challengeId,code:deliveredCodes.at(-1)},{},runtime);
+      const passwordLogin=await post('login',{email,password},{},runtime);expect(passwordLogin.headers.get('Set-Cookie')).toBeNull();
+      const challenge=await passwordLogin.json();expect(challenge.kind).toBe('login');
+      const code=deliveredCodes.at(-1);
+      expect((await post('verify',{challengeId:challenge.challengeId,code},{},runtime)).status).toBe(200);
+      const emailLogin=await post('login',{email,method:'email'},{},runtime);expect(emailLogin.status).toBe(200);
+      const emailChallenge=await emailLogin.json();expect((await post('verify',{challengeId:emailChallenge.challengeId,code:deliveredCodes.at(-1)},{},runtime)).status).toBe(200);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_sessions').first('count')).toBe(3);
+    }finally{await runtime.dispose();}
+  });
+  it('enforces Unicode name uniqueness when competing email-verified signups finish',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const first=await (await post('signup',{email:'first@gmail.com',name:'Élodie',password},{},runtime)).json();
+      const firstCode=deliveredCodes.at(-1);
+      const second=await (await post('signup',{email:'second@gmail.com',name:'élodie',password},{},runtime)).json();
+      const secondCode=deliveredCodes.at(-1);
+      const responses=await Promise.all([
+        post('verify',{challengeId:first.challengeId,code:firstCode},{},runtime),
+        post('verify',{challengeId:second.challengeId,code:secondCode},{},runtime),
+      ]);
+      expect(responses.map(response=>response.status).sort()).toEqual([200,409]);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_users').first('count')).toBe(1);
+      expect(await database.prepare('SELECT name_key FROM auth_users').first('name_key')).toBe('élodie');
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_sessions').first('count')).toBe(1);
+    }finally{await runtime.dispose();}
+  });
+  it('locks attempts, respects resend cooldown, and invalidates the previous code on resend',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const challenge=await (await post('signup',{email,name:'Verified Student',password},{},runtime)).json();
+      const wrong=deliveredCodes[0]==='000000'?'111111':'000000';
+      for(let attempt=0;attempt<5;attempt++)expect((await post('verify',{challengeId:challenge.challengeId,code:wrong},{},runtime)).status).toBe(400);
+      expect((await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]},{},runtime)).status).toBe(429);
+      expect((await post('resend',{challengeId:challenge.challengeId},{},runtime)).status).toBe(429);
+      await database.prepare('UPDATE auth_challenges SET last_sent_at=last_sent_at-61000').run();
+      const resent=await post('resend',{challengeId:challenge.challengeId},{},runtime);expect(resent.status).toBe(200);const next=await resent.json();
+      expect(next.challengeId).not.toBe(challenge.challengeId);
+      expect((await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]},{},runtime)).status).toBe(400);
+      expect((await post('verify',{challengeId:next.challengeId,code:deliveredCodes.at(-1)},{},runtime)).status).toBe(200);
+    }finally{await runtime.dispose();}
+  });
+  it('does not create an account or retain a usable challenge when delivery fails',async()=>{
+    const {runtime,database}=await mailRuntime(true);
+    try{
+      const response=await post('signup',{email,name:'Verified Student',password},{},runtime);
+      expect(response.status).toBe(503);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_challenges').first('count')).toBe(0);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_users').first('count')).toBe(0);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_sessions').first('count')).toBe(0);
+      expect(deliveredCodes).toHaveLength(0);
+    }finally{await runtime.dispose();}
+  });
+  it('rejects expired codes and binds challenges to the session client',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const challenge=await (await post('signup',{email,name:'Verified Student',password,client:'native'},{Origin:'https://localhost'},runtime)).json();
+      expect((await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]},{},runtime)).status).toBe(400);
+      await database.prepare('UPDATE auth_challenges SET expires_at=0').run();
+      expect((await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0],client:'native'},{Origin:'https://localhost'},runtime)).status).toBe(400);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_users').first('count')).toBe(0);
+    }finally{await runtime.dispose();}
+  });
+  it('creates one session when a valid code is verified concurrently',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const challenge=await (await post('signup',{email,name:'Verified Student',password,role:'admin',isTest:true,isDemo:true,tier:'ultra'},{},runtime)).json();
+      const responses=await Promise.all(Array.from({length:4},()=>post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]},{},runtime)));
+      expect(responses.filter(response=>response.status===200)).toHaveLength(1);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_sessions').first('count')).toBe(1);
+      expect(await database.prepare('SELECT role,is_test,is_demo,tier FROM auth_users').first()).toEqual({role:'user',is_test:0,is_demo:0,tier:'free'});
+    }finally{await runtime.dispose();}
+  });
+  it('keeps provisioned demo password login available and revokes pending codes when passwords change',async()=>{
+    const {runtime,database}=await mailRuntime();
+    try{
+      const challenge=await (await post('signup',{email,name:'Verified Student',password},{},runtime)).json();
+      await post('verify',{challengeId:challenge.challengeId,code:deliveredCodes[0]},{},runtime);
+      const pending=await (await post('login',{email,password},{},runtime)).json();
+      await database.prepare("UPDATE auth_users SET password_hash=?1,is_demo=1").bind('a'.repeat(64)).run();
+      expect((await post('verify',{challengeId:pending.challengeId,code:deliveredCodes.at(-1)},{},runtime)).status).toBe(400);
+      expect(await database.prepare('SELECT count(*) AS count FROM auth_sessions').first('count')).toBe(0);
+      const old=await database.prepare('SELECT password_hash,password_salt FROM auth_challenges').first();expect(old).toBeNull();
+      const source=await signup();
+      const credentials=await db.prepare('SELECT password_hash,password_salt FROM auth_users WHERE id=?1').bind(source.payload.user.id).first<{password_hash:string;password_salt:string}>();
+      await database.prepare('UPDATE auth_users SET password_hash=?1,password_salt=?2').bind(credentials!.password_hash,credentials!.password_salt).run();
+      const login=await post('login',{email,password},{},runtime);
+      expect(login.status).toBe(200);expect(login.headers.get('Set-Cookie')).toContain('HttpOnly');
+      expect(await login.json()).toHaveProperty('user');
+    }finally{await runtime.dispose();}
+  });
+});
 
 describe('legacy website redirect', () => {
   it('redirects website paths and queries to the configured HTTPS origin, including double-slash paths', async () => {
@@ -95,7 +312,7 @@ describe('simple school-account authentication', () => {
     expect((await login.json()).user).toEqual(payload.user);
     expect(response.headers.get('Set-Cookie')).toContain('HttpOnly; Secure; SameSite=Lax');
   });
-  it.each(['student@gmail.com', `student@sub.${domain}`, `student@${domain}.evil.com`])('rejects another domain: %s', async address => {
+  it.each([`student@sub.${domain}`, `student@${domain}.evil.com`])('rejects another domain: %s', async address => {
     expect((await post('signup', { email: address, name: 'Student', password })).status).toBe(403);
   });
   it.each(['', 'a..b', '.ab', 'ab.', `a@@${domain}`, `${'x'.repeat(65)}@${domain}`, 'a b', 'a\0b'])('rejects malformed username: %s', async address => {
@@ -110,14 +327,22 @@ describe('simple school-account authentication', () => {
     expect((await post('login', { email: 'unknown.447729', password })).status).toBe(401);
     expect(await count('auth_sessions')).toBe(1);
   });
+  it('rejects enrollment fields that exceed their limits after Unicode normalization',async()=>{
+    for(const enrollment of [{gradeYear:'ﬃ'.repeat(20)},{section:'ﬃ'.repeat(25)}]){
+      const response=await post('signup',{email:'enrollment@gmail.com',name:'Enrollment Student',password,...enrollment});
+      expect(response.status).toBe(400);
+      expect(await count('auth_users')).toBe(0);
+      expect(await count('auth_sessions')).toBe(0);
+    }
+  });
   it('creates one account and session when duplicate signup requests race', async () => {
     const results = await Promise.all(Array.from({ length: 4 }, () => post('signup', { email, name: 'Student', password })));
     expect(results.map(r => r.status).sort()).toEqual([200, 409, 409, 409]);
     expect(await count('auth_users')).toBe(1); expect(await count('auth_sessions')).toBe(1);
   });
-  it('advertises password authentication without mail configuration and removes code endpoints', async () => {
+  it('advertises password fallback and disables email codes without mail configuration', async () => {
     expect(await (await mf.dispatchFetch(`${origin}/api/auth/capabilities`)).json()).toEqual({ signup: true, login: true, verification: false, email: false, sms: false });
-    for (const path of ['verify', 'resend']) expect((await post(path, { challengeId: 'legacy', code: '123456' })).status).toBe(404);
+    for (const path of ['verify', 'resend']) expect((await post(path, { challengeId: 'legacy', code: '123456' })).status).toBe(503);
     const unavailable = createRuntime({ AUTH_SECRET: '' });
     try { expect(await (await unavailable.dispatchFetch(`${origin}/api/auth/capabilities`)).json()).toMatchObject({ signup: false, login: false, verification: false }); }
     finally { await unavailable.dispose(); }
@@ -281,7 +506,6 @@ describe('unique account names and administrator authorization', () => {
   it('grants extra uses atomically, audits the grant, and shares extras across concurrent clients', async () => {
     const admin = await adminAccount();
     const student = await signup();
-    await db.prepare('UPDATE auth_users SET is_test=1 WHERE id=?1').bind(student.payload.user.id).run();
     const grant = await adminRequest('call-grants', admin.headers, { userId: student.payload.user.id, amount: 3, reason: 'Student support request' });
     expect(grant.status).toBe(200);
     expect(await grant.json()).toEqual({ ok: true, bonusCalls: 3 });
@@ -295,12 +519,12 @@ describe('unique account names and administrator authorization', () => {
     expect(await db.prepare('SELECT remaining FROM auth_call_bonus').first('remaining')).toBe(0);
     expect(await db.prepare("SELECT count(*) FROM auth_call_uses WHERE source='daily'").first('count(*)')).toBe(2);
     const dashboard = await (await adminRequest('dashboard', admin.headers)).json();
-    expect(dashboard.stats).toMatchObject({ accounts: 2, admins: 1, testAccounts: 1, callsToday: 5, bonusCalls: 0 });
+    expect(dashboard.stats).toMatchObject({ accounts: 2, admins: 1, testAccounts: 0, callsToday: 5, bonusCalls: 0 });
     expect(dashboard.recentActivity).toHaveLength(1);
     expect(dashboard.recentActivity[0]).toMatchObject({ actorName: 'Monotap Administrator', targetName: 'Test Student', action: 'call-grant', amount: 3, reason: 'Student support request' });
     const users = await (await adminRequest('users?q=valencia', admin.headers)).json();
     expect(users.users).toHaveLength(1);
-    expect(users.users[0]).toMatchObject({ isTest: true, bonusCalls: 0, username: 'valencia.447728' });
+    expect(users.users[0]).toMatchObject({ isTest: false, bonusCalls: 0, username: 'valencia.447728' });
     expect(users.users[0]).not.toHaveProperty('password_hash');
     expect((await (await adminRequest('users?q=%25', admin.headers)).json()).users).toHaveLength(0);
   });

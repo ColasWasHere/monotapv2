@@ -1,10 +1,10 @@
 # Monotap on your phone
 
-Monotap has an Android app, an iOS source project, and an installable web app. A school account is required. Contacts and settings stay on the device; the server stores account sessions and the allowance of two call accesses every 24 hours. The system contact picker shares only the contact you choose; Monotap does not request your entire address book.
+Monotap has an Android app, an iOS source project, and an installable web app. Sign in with an STI Ortigas–Cainta school account or Gmail. Contacts and settings stay on the device; the server stores account sessions, tier-based call allowances, and call-location reports. The system contact picker shares only the contact you choose; Monotap does not request your entire address book.
 
 ## Android
 
-When the website shows an Android download, download that APK and open it on your Android phone. Permit installation from your browser if Android asks. Android 7.0 (API 24) or newer is required. The Samsung update reuses the existing development signing key so it can update the installed app and preserve its data. A public Play Store release should use a privately managed release key.
+Download the Android APK from the website and open it on your phone. Permit installation from your browser if Android asks. Android 7.0 (API 24) or newer is required. Updates use the configured persistent signing key to preserve the installed app's data. Keep that key private and reuse it for subsequent releases.
 
 Development signing keys can differ between local builds and CI runs. Updates must retain the installed app's signing identity. If Android rejects an update because its signing key changed, recover the original key and rebuild; uninstalling the previous app clears its saved contacts and settings. Release builds require the ignored `android/keystore.properties`, including `storeFile`, `storePassword`, `keyAlias`, and `keyPassword`.
 
@@ -18,7 +18,7 @@ cd android
 ./gradlew assembleDebug
 ```
 
-On Windows use `gradlew.bat assembleDebug`. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`.
+On Windows use `gradlew.bat assembleDebug`. The debug APK is `android/app/build/outputs/apk/debug/app-debug.apk`; use the signed release below when updating an existing release installation.
 
 For a signed Windows release build with the configured persistent key and JDK 21, run:
 
@@ -26,15 +26,15 @@ For a signed Windows release build with the configured persistent key and JDK 21
 ./scripts/build-android-release.ps1
 ```
 
-The signed APK is `android/app/build/outputs/apk/release/app-release.apk`. The Android app connects to `https://monotapv2.pages.dev/api/auth` for signup, login, session checks, and call access. Signup and login use a password without a verification-code step. Students can enter a short username such as `valencia.447728`; the app appends `@ortigas-cainta.sti.edu.ph`.
+The signed APK is `android/app/build/outputs/apk/release/app-release.apk`. The Android app connects to `https://monotapv2.pages.dev/api/auth` for signup, login, session checks, and call access. When the Gmail sender is configured, signup and ordinary password login require an emailed six-digit code; email-code login is also available. Codes expire after ten minutes. Without sender credentials, the password flow remains available, and provisioned demonstration accounts sign in directly with their passwords. Students can enter a short username such as `valencia.447728`; the app appends `@ortigas-cainta.sti.edu.ph`.
 
-The native build excludes the downloadable APK from its bundled web assets. To publish a new APK on the website, copy the finished APK to `public/downloads/monotap-android.apk`, then run `npm run build` for the website. Download availability is generated from that file; a checkout without the APK does not advertise a download.
+The native build excludes the downloadable APK and the website tutorial video from its bundled web assets. To publish a new APK on the website, copy the finished APK to `public/downloads/monotap-android.apk`, then run `npm run build` for the website. Download availability is generated from that file; a checkout without the APK does not advertise a download.
 
 To install on a connected Android phone, enable Developer options and USB debugging, connect with a data cable, and accept the device's trust prompt:
 
 ```sh
 adb devices
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 adb shell am start -n app.monotap.student/.MainActivity
 ```
 
@@ -59,7 +59,9 @@ The build workflow is configured to compile for the iOS Simulator on the `macos-
 
 The default contact is **09670260645**. This is a personal safety contact, not an official emergency dispatch service. Replace it with a trusted person or the correct emergency number for your location.
 
-The emergency button first checks the account's call allowance, then hands the selected number to the device's dialer. Monotap does not automatically place calls, send messages, or upload contacts. Calling needs a working internet connection for account access and working phone service; installing the app does not create emergency connectivity. Each dialer opening uses one of the two accesses in the account's 24-hour window, even if the user does not place a call. For urgent calling when Monotap access is unavailable, use the device's phone app directly.
+The emergency button checks the account's call allowance and requests foreground location, then hands the selected number to the device's dialer. Monotap does not automatically place calls, send messages to contacts, or upload contacts. Calling needs a working internet connection for account access and working phone service; installing the app does not create emergency connectivity. Free, Pro, and Ultra allow 2, 10, and 30 uses per rolling 24 hours; the showcase account is unlimited. Each ordinary dialer opening uses one access even if the user does not place a call. For urgent calling when Monotap access is unavailable, use the device's phone app directly.
+
+When opening the dialer, the monitoring team and administrators receive the caller's account, time, network IP, and any approximate area supplied by the network. Coordinates and accuracy are included only when the user permits location. Android requests coarse/fine foreground location and supports the system's approximate-location choice; iOS displays a when-in-use purpose description. Declining permission or failing to obtain location does not block calling. Neither platform requests background location. Location reports are removed by request-triggered cleanup after 30 days.
 
 Android uses its selected-phone contact picker and iOS uses `CNContactPickerViewController`. Neither native app declares a broad contacts permission. Only the chosen name and number are returned to the local app.
 
@@ -84,3 +86,9 @@ On 13 November 2026, version 2.0.1/code 3 passed the signed Android release buil
 On 15 November 2026, the signed version 2.1.0/code 4 built successfully with release lint. APK SHA-256 is `7a402f6ba48c069e8f8f153b59faf29d532e409a754681f682ca4a51458a2e01`; its published download matches. `adb install -r` succeeded on the same Samsung SM-A025F, keeping the original installation date and saved signed-in dashboard/contact. The primary contact and two daily call uses were visible after update. MainActivity resumed normally; Monotap crash and app logs had no uncaught runtime failures. Verification was read-only and placed no calls. Android and iOS projects were synchronized with the final web assets, including the administrator tools and shared dark theme. Native iOS compilation and installation remain untested on this Windows host.
 
 The 15 November visual hotfix is version 2.1.1/code 5. Its signed APK is 3,382,586 bytes, SHA-256 `580b65eaa2dd467e53139d52b91ec8cc23737dae0f731da10287dab7a8efe649`, and retains certificate `c71610dcbf0554c71ed8744a36ae67bc7190456c0ca92234bad5b8eec926a738`. The native build, Android/iOS asset sync, and signed release build with release-vital lint and full release lint passed. `adb install -r` updated the Samsung SM-A025F to 2.1.1/code 5 while retaining its 7 November installation date. Read-only UI checks confirmed the signed-in dashboard, both existing contacts, primary selection, number, two available daily calls, and Settings version. MainActivity resumed without Monotap crash-buffer entries. No calls were opened or placed, and the account was not signed out. Local delivery files are in ignored `artifacts/monotapv211-release/`.
+
+On 18 November 2026, version 2.2.0/code 6 passed the native web build, Android/iOS asset synchronization, signed Android assembly with release-vital lint, and full release lint. The feature-release APK is 3,371,945 bytes, SHA-256 `c811c1646ce34c61e5b4a87f5b1d705f211283be1bac73739f9023b094c205e7`, with the existing Samsung signing certificate. Its JavaScript bundle matches the iOS and native build copies byte for byte; the package excludes tutorial MP4s and a nested APK download. Android declares only foreground coarse/fine location alongside its existing internet access. iOS includes a when-in-use location description; native iOS compilation remains untested on Windows.
+
+`adb install -r` succeeded on the connected Samsung SM-A025F. Package inspection retained the original 7 November installation time and app-data inode. The signed-in dashboard retained the existing Haha primary contact and number, dark theme, and both available Free call uses. Location permission remains ungranted; its request dialog was not exercised because opening the dialer consumes an allowance. The app launched without Monotap crash-buffer entries. No calls were opened or placed, no permissions were granted, and account/contact data was not reset. A subsequent appearance update is separate from this feature-release package.
+
+On 19 November 2026, version 2.2.2/code 8 passed signed Android assembly and release-vital lint and was installed with `adb install -r` on Samsung SM-A025F. The APK is 3,371,845 bytes, SHA-256 `33e5861b04a93dbcfb450202e02456438fe8ad1b488c0172b1859b2a9873d450`; the original 7 November installation timestamp remained unchanged. Android and iOS contain the same final `monotapmain-DYZfgLhK.js` bundle and exclude tutorial media and nested APKs. The phone was locked during the final check, so existing contact/account UI was not rechecked. No calls or location permissions were exercised; native iOS compilation remains untested on Windows.

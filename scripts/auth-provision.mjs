@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { isMain, parseJsonc, PROJECT_ROOT, readCredentialJson, runWrangler, SECRET_KEYS, validateSecrets } from './auth-common.mjs';
+import { isMain, parseJsonc, PROJECT_ROOT, readCredentialJson, runWrangler, validateSecrets } from './auth-common.mjs';
 
 export function parseProvisionArgs(args) {
   const options = { apply: false, migrate: false, secrets: undefined, config: 'wrangler.jsonc', help: false };
@@ -44,12 +44,21 @@ export async function provision(options, { root = PROJECT_ROOT, run = runWrangle
   let source;
   try { source = await readFile(configPath, 'utf8'); }
   catch { throw new Error('Could not read the Wrangler configuration.'); }
-  const plan = provisioningPlan(parseJsonc(source), options);
+  const settings = parseJsonc(source);
+  const plan = provisioningPlan(settings, options);
   const secrets = options.secrets ? validateSecrets(await readCredentialJson(options.secrets, { root })) : undefined;
+  const configuredSender = settings.vars?.GMAIL_SENDER;
+  if (secrets && configuredSender !== undefined && configuredSender !== secrets.GMAIL_SENDER) {
+    throw new Error('GMAIL_SENDER in Wrangler vars must match the private credential file.');
+  }
+  // Cloudflare cannot bind the same name as both a configured variable and a secret.
+  const upload = secrets && configuredSender === secrets.GMAIL_SENDER
+    ? Object.fromEntries(Object.entries(secrets).filter(([key]) => key !== 'GMAIL_SENDER'))
+    : secrets;
   log(`Worker: ${plan.worker}`);
   log(plan.create ? `D1: create ${plan.database} in APAC and update AUTH_DB in the config.` : `D1: reuse ${plan.database} (${plan.databaseId}).`);
   log(`Remote migrations: ${plan.migrate ? 'apply pending migrations' : 'not selected'}.`);
-  log(`Gmail secrets: ${plan.uploadSecrets ? `upload ${SECRET_KEYS.join(', ')}` : 'not selected'}.`);
+  log(`Gmail secrets: ${upload ? `upload ${Object.keys(upload).join(', ')}` : 'not selected'}.`);
   if (!options.apply) {
     log('Review only. Add --apply to perform the selected remote actions. Secret upload creates and deploys a Worker version.');
     return plan;
@@ -62,8 +71,8 @@ export async function provision(options, { root = PROJECT_ROOT, run = runWrangle
     await run(['d1', 'migrations', 'apply', 'AUTH_DB', '--remote', '--config', configPath], { root });
     log('Remote D1 migrations applied.');
   }
-  if (secrets) {
-    await run(['secret', 'bulk', '--name', plan.worker, '--config', configPath], { root, input: JSON.stringify(secrets) });
+  if (upload) {
+    await run(['secret', 'bulk', '--name', plan.worker, '--config', configPath], { root, input: JSON.stringify(upload) });
     log('Gmail secrets uploaded.');
   }
   return plan;
